@@ -1,0 +1,36 @@
+name: Member 4 setup
+
+on:
+  pull_request:
+    paths:
+      - "tools/member4/**"
+      - ".github/workflows/member4.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  member4:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out this proposed change
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Create the local environment and run Member 4 checks
+        run: python tools/member4/bootstrap_member4.py
+      - name: Confirm setup left the tracked source unchanged
+        shell: pwsh
+        run: |
+          $changes = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changes) {
+            $changes | Write-Output
+            throw "Member 4 setup changed tracked files or created unignored output."
+          }

@@ -1,0 +1,26 @@
+{
+  "artifact_type": "sqlite",
+  "db_filename": "History",
+  "profile": "chrome-history",
+  "record_count": 2,
+  "records": [
+    {
+      "record_id": 1,
+      "timestamp": "2026-01-01T00:00:00",
+      "title": "Example home",
+      "url": "https://example.com/",
+      "visit_count": 1,
+      "visit_ids": [1]
+    },
+    {
+      "record_id": 2,
+      "timestamp": "2026-01-01T00:01:00",
+      "title": "Example guide",
+      "url": "https://example.org/guide",
+      "visit_count": 1,
+      "visit_ids": [2]
+    }
+  ],
+  "schema_version": "1.0",
+  "seed": 0
+}

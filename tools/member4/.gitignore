@@ -1,0 +1,8 @@
+venv/
+.venv/
+.venv-member4/
+.venv-member4.backup-*/
+__pycache__/
+*.pyc
+work/
+cases/
