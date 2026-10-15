@@ -50,13 +50,23 @@ def default_registry() -> Registry:
     from .builtin import DemoCSVEvaluator, NoOpMutator, SQLiteDemoGenerator, ZipBundleBuilder
     from .sqlite_tail_truncate import SQLiteTailTruncationMutator
     from .sqlite_demo_title_bitflip import SQLiteDemoTitleBitFlipMutator
+    from .result_evaluators import AutopsyCSVEvaluator, GenericCSVEvaluator
+    from .member3 import (
+        SQLiteChromeHistoryGenerator, Member3DatabaseTruncationMutator,
+        Member3PartialPageOverwriteMutator,
+    )
 
     registry = Registry()
     registry.register("generator", SQLiteDemoGenerator())
+    registry.register("generator", SQLiteChromeHistoryGenerator())
     registry.register("mutator", NoOpMutator())
     registry.register("mutator", SQLiteTailTruncationMutator())
     registry.register("mutator", SQLiteDemoTitleBitFlipMutator())
+    registry.register("mutator", Member3DatabaseTruncationMutator())
+    registry.register("mutator", Member3PartialPageOverwriteMutator())
     registry.register("image_builder", ZipBundleBuilder())
     registry.register("evaluator", DemoCSVEvaluator())
+    registry.register("evaluator", GenericCSVEvaluator())
+    registry.register("evaluator", AutopsyCSVEvaluator())
     return registry
 

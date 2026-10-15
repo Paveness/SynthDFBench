@@ -4,6 +4,7 @@ from .config import Settings
 from .experiment_models import ExperimentManifest
 from .models import EvaluationReport, GroundTruth, Manifest, MutationLog
 from .report_models import ExperimentReport
+from .robustness import RobustnessReport
 from .storage import write_json
 from .tool_run_models import ToolRun
 
@@ -12,6 +13,7 @@ SCHEMAS = {
     "mutation": MutationLog, "evaluation": EvaluationReport, "experiment": ExperimentManifest,
     "tool_run": ToolRun,
     "experiment_report": ExperimentReport,
+    "robustness_report": RobustnessReport,
 }
 
 

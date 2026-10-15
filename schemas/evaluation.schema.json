@@ -84,6 +84,21 @@
       "title": "Created At",
       "type": "string"
     },
+    "diagnostics": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Diagnostics"
+    },
     "evaluator": {
       "$ref": "#/$defs/PluginIdentity"
     },

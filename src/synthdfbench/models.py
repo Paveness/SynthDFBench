@@ -238,3 +238,4 @@ class EvaluationReport(Contract):
     ground_truth_sha256: Sha256
     matching_policy: str
     metrics: Metrics
+    diagnostics: dict[str, JsonValue] | None = None

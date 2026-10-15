@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from ..models import (
     ArtifactSet, EmptyOptions, GroundTruth, Metrics, MutationChange, PluginIdentity,
@@ -43,6 +43,7 @@ class MutationResult:
 class EvaluationResult:
     metrics: Metrics
     matching_policy: str
+    diagnostics: dict[str, JsonValue] | None = None
 
 
 class Plugin(ABC):

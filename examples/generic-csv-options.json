@@ -1,0 +1,17 @@
+{
+  "column_map": {
+    "record_id": "ID",
+    "url": "URL",
+    "title": "Title",
+    "visit_count": "Visit Count",
+    "timestamp": "Last Visit (UTC)"
+  },
+  "match_fields": ["record_id"],
+  "timestamp_fields": {
+    "timestamp": {
+      "truth_format": "iso8601",
+      "result_format": "iso8601",
+      "naive_timezone": "UTC"
+    }
+  }
+}

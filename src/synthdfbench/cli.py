@@ -19,6 +19,15 @@ from .tool_runs import record_tool_run, validate_tool_run
 from .validation import validate_case
 
 
+def evaluator_selection(name: str, options_file: Path | None) -> PluginSelection:
+    options = {}
+    if options_file is not None:
+        options = json.loads(options_file.read_text(encoding="utf-8-sig"))
+        if not isinstance(options, dict):
+            raise ValueError("evaluator options file must contain a JSON object")
+    return PluginSelection(name=name, options=options)
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="synthdfbench", description="Synthetic DFIR case framework")
     root.add_argument("--version", action="version", version=__version__)
@@ -32,7 +41,7 @@ def parser() -> argparse.ArgumentParser:
     generate.add_argument("--generator")
     generate.add_argument("--mutator")
     generate.add_argument("--image-builder")
-    generate.add_argument("--records", type=int, help="sqlite-demo record count")
+    generate.add_argument("--records", type=int, help="Record count for the selected SQLite generator")
     generate.add_argument("--severity", type=float)
     experiment = commands.add_parser("experiment", help="Generate a matching control and corrupted cases")
     experiment.add_argument("--config", type=Path, help="Use the same TOML recipe as generate")
@@ -45,17 +54,19 @@ def parser() -> argparse.ArgumentParser:
     experiment.add_argument("--generator")
     experiment.add_argument("--mutator")
     experiment.add_argument("--image-builder")
-    experiment.add_argument("--records", type=int, help="sqlite-demo record count")
+    experiment.add_argument("--records", type=int, help="Record count for the selected SQLite generator")
     validate_experiment_cmd = commands.add_parser(
         "validate-experiment", help="Verify matching inputs, linked cases and all hashes",
     )
     validate_experiment_cmd.add_argument("experiment_dir", type=Path)
     validate = commands.add_parser("validate", help="Validate contracts, links, and SHA-256 hashes")
     validate.add_argument("case_dir", type=Path)
-    evaluate = commands.add_parser("evaluate", help="Score a normalized CSV export")
+    evaluate = commands.add_parser("evaluate", help="Normalize and score a tool CSV export")
     evaluate.add_argument("case_dir", type=Path)
     evaluate.add_argument("--results", type=Path, required=True)
     evaluate.add_argument("--evaluator", default="demo-csv")
+    evaluate.add_argument("--evaluator-options", type=Path,
+                          help="JSON adapter options: column mapping, matching and normalization")
     evaluate.add_argument("--output", type=Path)
     record = commands.add_parser("record-run", help="Record a manual tool attempt and preserve its outputs")
     record.add_argument("case_dir", type=Path)
@@ -68,6 +79,7 @@ def parser() -> argparse.ArgumentParser:
     scoring.add_argument("--evaluation", type=Path, help="Existing evaluation JSON to verify and archive")
     scoring.add_argument("--evaluate", action="store_true", help="Score a normalized CSV while recording")
     record.add_argument("--evaluator", help="Evaluator plugin for --evaluate (default: demo-csv)")
+    record.add_argument("--evaluator-options", type=Path, help="JSON adapter options for --evaluate")
     record.add_argument("--input-kind", choices=("artifact", "evidence"), default="artifact",
                         help="Input used by the tool: mutated bundle or packaged evidence")
     record.add_argument("--error", help="Error/limitation description; required for partial/failed")
@@ -87,6 +99,13 @@ def parser() -> argparse.ArgumentParser:
     report.add_argument("--tool", help="Filter by tool name (case-insensitive); retain all matching attempts")
     report.add_argument("--output-dir", type=Path, help="Default: results/<experiment-ID>/reports")
     report.add_argument("--report-id", help="REPORT- followed by 1-40 uppercase letters, digits, _ or -")
+    robustness = commands.add_parser("report-robustness", help="Aggregate verified experiments by tool, mutation and severity")
+    robustness.add_argument("experiment_dirs", type=Path, nargs="+")
+    robustness.add_argument("--runs-dir", dest="runs_dirs", type=Path, action="append",
+                            help="Repeat once per experiment in the same order; defaults to results/<ID>/runs")
+    robustness.add_argument("--tool", help="Optional tool-name filter")
+    robustness.add_argument("--output-dir", type=Path)
+    robustness.add_argument("--report-id")
     dashboard = commands.add_parser("dashboard", help="Open a local experiment dashboard in your browser")
     dashboard.add_argument("--project-dir", type=Path, default=Path("."))
     dashboard.add_argument("--experiments-dir", type=Path, help="Override the experiments parent folder")
@@ -134,13 +153,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Verified matching experiment {args.experiment_dir.resolve()}")
         elif args.command == "evaluate":
             result = evaluate_case(
-                args.case_dir, args.results, evaluator=PluginSelection(name=args.evaluator),
+                args.case_dir, args.results,
+                evaluator=evaluator_selection(args.evaluator, args.evaluator_options),
                 output=args.output,
             )
             print(result)
         elif args.command == "record-run":
-            if args.evaluator is not None and not args.evaluate:
-                raise ValueError("--evaluator requires --evaluate")
+            if (args.evaluator is not None or args.evaluator_options is not None) and not args.evaluate:
+                raise ValueError("--evaluator and --evaluator-options require --evaluate")
             settings = None
             if args.settings_file is not None:
                 settings = json.loads(args.settings_file.read_text(encoding="utf-8-sig"))
@@ -151,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
             result = record_tool_run(
                 args.case_dir, observation, results_path=args.results, evaluation_path=args.evaluation,
                 evaluate=args.evaluate,
-                evaluator=PluginSelection(name=args.evaluator or "demo-csv") if args.evaluate else None,
+                evaluator=evaluator_selection(args.evaluator or "demo-csv", args.evaluator_options)
+                if args.evaluate else None,
                 input_kind=args.input_kind, attachments=args.attachment, output_dir=args.output_dir,
                 run_id=args.run_id, experiment_dir=args.experiment_dir,
             )
@@ -161,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Verified {record.run_id}: case={record.case.case_id} status={record.status}")
         elif args.command == "report-experiment":
             print(generate_experiment_report(args.experiment_dir, runs_dir=args.runs_dir,
+                tool=args.tool, output_dir=args.output_dir, report_id=args.report_id))
+        elif args.command == "report-robustness":
+            from .robustness import generate_robustness_report
+            print(generate_robustness_report(args.experiment_dirs, runs_dirs=args.runs_dirs,
                 tool=args.tool, output_dir=args.output_dir, report_id=args.report_id))
         elif args.command == "dashboard":
             from .dashboard import run_dashboard

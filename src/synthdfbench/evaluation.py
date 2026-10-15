@@ -43,7 +43,7 @@ def evaluate_case(
         evaluator=plugin.identity, parameters=options.model_dump(mode="json"),
         results_name=results_path.name, results_sha256=original_hash,
         ground_truth_sha256=truth_hash, matching_policy=result.matching_policy,
-        metrics=result.metrics,
+        metrics=result.metrics, diagnostics=result.diagnostics,
     )
     output = output or case_dir / "evaluations" / f"{plugin.name}-{uuid4().hex}.json"
     output = output.resolve()

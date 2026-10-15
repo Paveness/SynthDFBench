@@ -12,6 +12,7 @@ dependencies = ["pydantic>=2.10,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
+member3 = ["faker==40.40.0"]
 
 [project.scripts]
 synthdfbench = "synthdfbench.cli:main"
@@ -21,8 +22,9 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 synthdfbench = ["dashboard_assets/*.html", "dashboard_assets/*.css", "dashboard_assets/*.js"]
+"synthdfbench.contrib.member3" = ["PROVENANCE.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 

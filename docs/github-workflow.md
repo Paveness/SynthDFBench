@@ -30,7 +30,7 @@ Purpose: see which files changed before including them in the next saved version
 For code changes, run the relevant tests (the full suite is shown here):
 
 ```cmd
-python -m unittest discover -s tests -v
+python -m pytest tests -q
 ```
 
 Purpose: check that your change still works with the rest of the framework.
@@ -94,8 +94,8 @@ git clone https://github.com/Paveness/SynthDFBench.git
 cd SynthDFBench
 py -m venv .venv
 .venv\Scripts\activate
-python -m pip install -c constraints.txt -e .
-python -m unittest discover -s tests -v
+python -m pip install -c constraints.txt -e ".[dev,member3]"
+python -m pytest tests -q
 ```
 
 The virtual environment keeps project dependencies separate from other Python

@@ -1,0 +1,210 @@
+{
+  "archives": [
+    {
+      "filename": "SynthDFBench_Member3_Assignment.zip",
+      "sha256": "0d322dfb57a85480e03e93f592d43cb8a72e3459460de917ff266c70ceb08a58",
+      "size": 26988972
+    },
+    {
+      "filename": "synthdfbench.zip",
+      "sha256": "64684d0b28bc0d5d00430b0fa9e22ad37a3f197f7ae0e5def9d151670d4d6f79",
+      "size": 12390915
+    }
+  ],
+  "excluded": "Generated datasets, case catalogs, benchmark results, virtual environments, original validation/manifest claims and cache files.",
+  "imported_sources": [
+    {
+      "archive_entry": "synthdfbench/experiments/__init__.py",
+      "imported_relative_path": "experiments/__init__.py",
+      "imported_sha256": "b0bc398ffe25623a88226b5dfbd722ca4ce8d3c452a9417dc449cf6f2ccc2f12",
+      "source_sha256": "b0bc398ffe25623a88226b5dfbd722ca4ce8d3c452a9417dc449cf6f2ccc2f12",
+      "source_size": 46
+    },
+    {
+      "archive_entry": "synthdfbench/experiments/build_case_catalog.py",
+      "imported_relative_path": "experiments/build_case_catalog.py",
+      "imported_sha256": "f2ca9a3e795a5ac08ac561dd5b85cf6c61ceeb4eb26da9d81f5ccdf08d775da3",
+      "source_sha256": "e9f770b6fa8c54297d0fe98e749c8852f75785fc051b231ad89c3497cf6e652d",
+      "source_size": 5520
+    },
+    {
+      "archive_entry": "synthdfbench/experiments/wal_benchmark.py",
+      "imported_relative_path": "experiments/wal_benchmark.py",
+      "imported_sha256": "f47c0608d8f74a585594bc176b5d6f93cf1a7ecf2b018c6f39bcf3699169b117",
+      "source_sha256": "bfde8cb74cb6b946175138d05b23998ba16174cf00d6bfa43f2dd456c8d4c209",
+      "source_size": 7353
+    },
+    {
+      "archive_entry": "synthdfbench/experiments/wal_damage_benchmark.py",
+      "imported_relative_path": "experiments/wal_damage_benchmark.py",
+      "imported_sha256": "7a5d8a9eed996964df2bffbdd5b8c21f1c9d7d50eea4819ef41694a64c2f8116",
+      "source_sha256": "836d57ca95f7b9c12265502a208a1aa892930760be4cbc7713cd99b34d5909e7",
+      "source_size": 12489
+    },
+    {
+      "archive_entry": "synthdfbench/generators/sqlite/generator.py",
+      "imported_relative_path": "generators/sqlite/generator.py",
+      "imported_sha256": "09e817fc3227c74ae04ad6c1b378b2e718fdf28c1a9acc7c5d923ab0b0c331bd",
+      "source_sha256": "1b19aa2d035c0a8c69e084fdcbbd9f5948766ea51120324a6b37fa7afe33bcf6",
+      "source_size": 1609
+    },
+    {
+      "archive_entry": "synthdfbench/generators/sqlite/profiles/base.py",
+      "imported_relative_path": "generators/sqlite/profiles/base.py",
+      "imported_sha256": "3bc270df9b8e6f6fa426cbf6bf48b3d90bce26c7d09002b3fc3645ba3ab1be71",
+      "source_sha256": "3bc270df9b8e6f6fa426cbf6bf48b3d90bce26c7d09002b3fc3645ba3ab1be71",
+      "source_size": 1193
+    },
+    {
+      "archive_entry": "synthdfbench/generators/sqlite/profiles/browser_history.py",
+      "imported_relative_path": "generators/sqlite/profiles/browser_history.py",
+      "imported_sha256": "fd46ef75e8c28d7f994e1eb72c613c2879eebdf3ae96d2102ec102f0a1d7ac3c",
+      "source_sha256": "fd46ef75e8c28d7f994e1eb72c613c2879eebdf3ae96d2102ec102f0a1d7ac3c",
+      "source_size": 4760
+    },
+    {
+      "archive_entry": "synthdfbench/generators/sqlite/wal_fixture.py",
+      "imported_relative_path": "generators/sqlite/wal_fixture.py",
+      "imported_sha256": "2203be8cca646a707d957517a1b2a4e3479a4f3452fab926b8657bfcf616db3b",
+      "source_sha256": "78f519635af6585ff8727f1171255dd13ab1d251d928d93fed58b878d036fc55",
+      "source_size": 8521
+    },
+    {
+      "archive_entry": "synthdfbench/generators/sqlite/wal_mixed_fixture.py",
+      "imported_relative_path": "generators/sqlite/wal_mixed_fixture.py",
+      "imported_sha256": "8d1eb4d692d391179431ae8fa08819170c95cf10c3f9d055be50108500feb863",
+      "source_sha256": "4859a2ece8d0e6a0bb9cc43507ff3dc1d64995dbdcaa7aa85bf707328a8d964c",
+      "source_size": 9550
+    },
+    {
+      "archive_entry": "synthdfbench/ground_truth/semantic.py",
+      "imported_relative_path": "ground_truth/semantic.py",
+      "imported_sha256": "0e63717cdc863a194101d046a60ab2c254b78c68e15a4ae89597302e54ca0871",
+      "source_sha256": "0e63717cdc863a194101d046a60ab2c254b78c68e15a4ae89597302e54ca0871",
+      "source_size": 894
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/__init__.py",
+      "imported_relative_path": "mutations/__init__.py",
+      "imported_sha256": "8bf7656f3120dce4dc9a13aa621a70f4d03d4d6b66bd906c2a047117fbcc470c",
+      "source_sha256": "8bf7656f3120dce4dc9a13aa621a70f4d03d4d6b66bd906c2a047117fbcc470c",
+      "source_size": 61
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/base.py",
+      "imported_relative_path": "mutations/base.py",
+      "imported_sha256": "535558c4a7f849ecf47411a26ef77cd604197987a6c05abe7af72ec29f6f1da9",
+      "source_sha256": "535558c4a7f849ecf47411a26ef77cd604197987a6c05abe7af72ec29f6f1da9",
+      "source_size": 2182
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/database_truncation.py",
+      "imported_relative_path": "mutations/database_truncation.py",
+      "imported_sha256": "38bc173818019c6c2379c7d41b31ed8a1f14b90d70f4141c48cbda9b6656a577",
+      "source_sha256": "38bc173818019c6c2379c7d41b31ed8a1f14b90d70f4141c48cbda9b6656a577",
+      "source_size": 4764
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/partial_page_overwrite.py",
+      "imported_relative_path": "mutations/partial_page_overwrite.py",
+      "imported_sha256": "500bbb647d5f945830b22958acf2bc5e71a2e56d3456ae476a95f91314d2418b",
+      "source_sha256": "500bbb647d5f945830b22958acf2bc5e71a2e56d3456ae476a95f91314d2418b",
+      "source_size": 10438
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/wal.py",
+      "imported_relative_path": "mutations/wal.py",
+      "imported_sha256": "96e12a9a92dc663890ef29b1b0f6c2541cc78c27c0675ebc8451f41671c19cd6",
+      "source_sha256": "96e12a9a92dc663890ef29b1b0f6c2541cc78c27c0675ebc8451f41671c19cd6",
+      "source_size": 5944
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/wal_damage.py",
+      "imported_relative_path": "mutations/wal_damage.py",
+      "imported_sha256": "1d12dc80152766f503f7182273735b86c62adf181536301c9365533ee9db36b9",
+      "source_sha256": "1d12dc80152766f503f7182273735b86c62adf181536301c9365533ee9db36b9",
+      "source_size": 8081
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/wal_partial_frame.py",
+      "imported_relative_path": "mutations/wal_partial_frame.py",
+      "imported_sha256": "223aa7522ae3cb51b311b7be9420bc53314c12053e73578cc0ba0b5e644d5af8",
+      "source_sha256": "223aa7522ae3cb51b311b7be9420bc53314c12053e73578cc0ba0b5e644d5af8",
+      "source_size": 3201
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/wal_payload_overwrite.py",
+      "imported_relative_path": "mutations/wal_payload_overwrite.py",
+      "imported_sha256": "ad871c4305a1cf710febccef95222cf654804e3e1cac9bd2d8e73a55ec612407",
+      "source_sha256": "ad871c4305a1cf710febccef95222cf654804e3e1cac9bd2d8e73a55ec612407",
+      "source_size": 5942
+    },
+    {
+      "archive_entry": "synthdfbench/mutations/wal_tail_truncation.py",
+      "imported_relative_path": "mutations/wal_tail_truncation.py",
+      "imported_sha256": "a982f316d8f3c5bb05e8c348f0431f641a1e99d6a9993610bc1c58cb459f1aea",
+      "source_sha256": "a982f316d8f3c5bb05e8c348f0431f641a1e99d6a9993610bc1c58cb459f1aea",
+      "source_size": 4997
+    },
+    {
+      "archive_entry": "synthdfbench/test_scripts/test_database_truncation.py",
+      "imported_relative_path": "test_scripts/test_database_truncation.py",
+      "imported_sha256": "8611b657eb891abeb46e8c39128fea519b5d654ca7ce4bab52d81a8050207a4f",
+      "source_sha256": "edd86ed97f2d82d7dbcc04e1516a644b1eae52b405db57e392e290e59ae01d76",
+      "source_size": 7175
+    },
+    {
+      "archive_entry": "synthdfbench/test_scripts/test_partial_page_overwrite.py",
+      "imported_relative_path": "test_scripts/test_partial_page_overwrite.py",
+      "imported_sha256": "d936bd58216398a96cb5bfe375eacc5abae639b74e76b56d910e1390273a9711",
+      "source_sha256": "13f5ad26fc56f74f20cd6417710751f7fcaaf43ff56ad93da97355d42770d53b",
+      "source_size": 15270
+    },
+    {
+      "archive_entry": "synthdfbench/test_scripts/test_wal_damage.py",
+      "imported_relative_path": "test_scripts/test_wal_damage.py",
+      "imported_sha256": "28e3a212b6eccf94ad4daeae46e89b51428d741e2fd81af8f12429aa309486b7",
+      "source_sha256": "090e940a425cc335881e9887af8e0b2b42a8aefe298cc4ff37f801903e68a7a7",
+      "source_size": 18339
+    },
+    {
+      "archive_entry": "synthdfbench/test_scripts/test_wal_mutations.py",
+      "imported_relative_path": "test_scripts/test_wal_mutations.py",
+      "imported_sha256": "64847b5349a239975f5b577e0c8e73426a6d3488eeec7bcaa7bd2a30426ecf4c",
+      "source_sha256": "42b3a2bdb179bbe349f47fbe43cb9c89d956a60296a7be3d1deb4c87bc75ad7c",
+      "source_size": 18265
+    },
+    {
+      "archive_entry": "synthdfbench/test_scripts/verify_ground_truth.py",
+      "imported_relative_path": "test_scripts/verify_ground_truth.py",
+      "imported_sha256": "b5e314952f3afe55a0b69ec13db38f8e47c6f109755644f5e606f9dd3e374963",
+      "source_sha256": "10d8231ada6fc54da1b1ec062239ab24b630b8fb89e102dd2fad0c7630025b61",
+      "source_size": 4395
+    },
+    {
+      "archive_entry": "synthdfbench/verification/__init__.py",
+      "imported_relative_path": "verification/__init__.py",
+      "imported_sha256": "3b02156ebb5884a2ecf60c20ecba80db7454c86b98e36d49eb5e4c88cff16c2b",
+      "source_sha256": "3b02156ebb5884a2ecf60c20ecba80db7454c86b98e36d49eb5e4c88cff16c2b",
+      "source_size": 48
+    },
+    {
+      "archive_entry": "synthdfbench/verification/wal_damage_ground_truth.py",
+      "imported_relative_path": "verification/wal_damage_ground_truth.py",
+      "imported_sha256": "460b2b2dce87460b480839d71172f653f88ab4625881b6ff2a3ed70071f47636",
+      "source_sha256": "5f6414f5f223dabea732dd317c72849a79bef45cb26edf1db13f2e9eca5cdeec",
+      "source_size": 5634
+    },
+    {
+      "archive_entry": "synthdfbench/verification/wal_ground_truth.py",
+      "imported_relative_path": "verification/wal_ground_truth.py",
+      "imported_sha256": "5f7e2a124968fefcaa81a42ea9eee10428ec9d946352d5157ad72d954770552c",
+      "source_sha256": "9217ea452287c2c9cfea9cec45858e2c1f60bf9d4c3415aa2e2a11e5acbb577f",
+      "source_size": 3311
+    }
+  ],
+  "license": "No license file supplied in either teammate archive. No additional license is asserted.",
+  "schema_version": "1.0",
+  "transformation": "Prefix internal absolute import statements and the one unittest mock target with synthdfbench.contrib.member3.; add package __init__.py files. No algorithm changes.",
+  "upstream_manifest_entries_verified": 264
+}

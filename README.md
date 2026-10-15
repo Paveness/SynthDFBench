@@ -30,10 +30,10 @@ Command Prompt commands from this repository directory:
 
 ~~~cmd
 py -m venv .venv
-.venv\Scripts\python.exe -m pip install -c constraints.txt -e .
+.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev,member3]"
 .venv\Scripts\python.exe -m synthdfbench generate --config examples/demo.toml --case-id CASE-FIRST
 .venv\Scripts\python.exe -m synthdfbench validate cases/CASE-FIRST
-.venv\Scripts\python.exe -m unittest discover -s tests -v
+.venv\Scripts\python.exe -m pytest tests -q
 ~~~
 
 Activation is optional. When your prompt already starts with **(.venv)**, use
@@ -330,7 +330,7 @@ plugin's options. The manifest records effective options, including defaults.
   inspecting recorded runs and reading saved reports using the same core logic.
 - A GUI creation form with registered plugin options, automatic control,
   background generation, input validation and duplicate-submission protection.
-- Tests runnable with the standard library, plus optional pytest compatibility.
+- Regression tests using unittest and pytest; the dev extra includes pytest.
 - A CI workflow template for Windows/Linux and Python 3.11, 3.12, and 3.13.
 
 ## Current scope
@@ -353,8 +353,12 @@ Each is a replaceable integration example for the relevant teammate.
 The experiment runner currently handles one seed, one generator, one mutator and
 one builder per invocation, varying severity. It reuses case generation and
 rejects generators that produce different starting evidence for the same settings.
-No FastAPI server, database service, Docker dependency, automatic tool execution,
-multi-seed aggregation or reproduce command is included.
+No FastAPI server, database service, Docker dependency, automatic tool execution
+or reproduce command is included. Member 5's `report-robustness` aggregates recorded
+results across compatible experiments/seeds; experiment generation remains one
+seed per invocation. Native Autopsy header support is limited to a single English
+web-history table, with explicit field/timestamp settings; real export validation
+is still required.
 
 Repeat runs with the same effective settings produce matching demo evidence
 bytes in the same tested environment. Case IDs, timestamps, logs, and manifests

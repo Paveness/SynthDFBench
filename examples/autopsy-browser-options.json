@@ -1,0 +1,16 @@
+{
+  "column_map": {
+    "url": "URL",
+    "title": "Title",
+    "timestamp": "Date Accessed"
+  },
+  "match_fields": ["url", "timestamp"],
+  "compare_fields": ["url", "title", "timestamp"],
+  "timestamp_fields": {
+    "timestamp": {
+      "truth_format": "iso8601",
+      "result_format": "iso8601",
+      "naive_timezone": "UTC"
+    }
+  }
+}

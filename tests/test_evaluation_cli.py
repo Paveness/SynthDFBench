@@ -120,7 +120,9 @@ class CLITests(unittest.TestCase):
     def test_plugin_listing_is_machine_readable(self):
         result = self.run_cli("plugins")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["generator"][0]["name"], "sqlite-demo")
+        names = {plugin["name"] for plugin in json.loads(result.stdout)["generator"]}
+        self.assertIn("sqlite-demo", names)
+        self.assertIn("sqlite-chrome-history", names)
 
     def test_bad_config_and_unknown_plugin_fail_clearly(self):
         for args in (("generate", "--seed", "-1"), ("generate", "--mutator", "missing")):
