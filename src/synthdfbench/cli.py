@@ -87,6 +87,12 @@ def parser() -> argparse.ArgumentParser:
     report.add_argument("--tool", help="Filter by tool name (case-insensitive); retain all matching attempts")
     report.add_argument("--output-dir", type=Path, help="Default: results/<experiment-ID>/reports")
     report.add_argument("--report-id", help="REPORT- followed by 1-40 uppercase letters, digits, _ or -")
+    dashboard = commands.add_parser("dashboard", help="Open a local experiment dashboard in your browser")
+    dashboard.add_argument("--project-dir", type=Path, default=Path("."))
+    dashboard.add_argument("--experiments-dir", type=Path, help="Override the experiments parent folder")
+    dashboard.add_argument("--results-dir", type=Path, help="Override the results parent folder")
+    dashboard.add_argument("--port", type=int, default=0, help="Local port; 0 chooses an available port")
+    dashboard.add_argument("--no-browser", action="store_true", help="Print the address without opening a browser")
     commands.add_parser("plugins", help="List registered plugins and their option schemas")
     schemas = commands.add_parser("schemas", help="Export/update JSON Schema contract files")
     schemas.add_argument("--output", type=Path, default=Path("schemas"))
@@ -156,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "report-experiment":
             print(generate_experiment_report(args.experiment_dir, runs_dir=args.runs_dir,
                 tool=args.tool, output_dir=args.output_dir, report_id=args.report_id))
+        elif args.command == "dashboard":
+            from .dashboard import run_dashboard
+            run_dashboard(args.project_dir, experiments_dir=args.experiments_dir, results_dir=args.results_dir,
+                          port=args.port, browser=not args.no_browser)
         elif args.command == "plugins":
             print(json.dumps(default_registry().describe(), indent=2))
         elif args.command == "schemas":

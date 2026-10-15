@@ -1,0 +1,169 @@
+"""A loopback-only dashboard with scoped, validated experiment creation."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import secrets
+import subprocess
+import sys
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from .dashboard_data import DashboardStore
+from .dashboard_creation import CreationConflict, CreationJobs
+from .errors import SynthDFBenchError
+
+ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/creation.js": ("creation.js", "text/javascript; charset=utf-8"),
+          "/style.css": ("style.css", "text/css; charset=utf-8")}
+
+
+def open_folder(path: Path) -> None:
+    if not path.is_dir():
+        raise ValueError("folder does not exist")
+    if sys.platform == "win32":
+        os.startfile(str(path))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, store: DashboardStore, port: int = 0, *, folder_opener=open_folder):
+        if not 0 <= port <= 65535:
+            raise ValueError("port must be between 0 and 65535")
+        self.store, self.folder_opener = store, folder_opener
+        self.token = secrets.token_urlsafe(32)
+        self.creation = CreationJobs(store)
+        super().__init__(("127.0.0.1", port), DashboardHandler)
+        self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.url = f"{self.origin}/#{self.token}"
+
+    def server_close(self):
+        super().server_close()
+        self.creation.close()
+
+
+class DashboardHandler(BaseHTTPRequestHandler):
+    server: DashboardServer
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+
+    def log_message(self, format, *args):
+        pass  # Do not log session tokens or locally stored experiment paths.
+
+    def _send(self, status, body, content_type="application/json; charset=utf-8"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; "
+                         "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _trusted(self, *, session=False):
+        if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+            self._send(403, {"error": "Open the local address printed by the dashboard command."})
+            return False
+        if self.headers.get("Origin") not in {None, self.server.origin}:
+            self._send(403, {"error": "Requests must come from this local dashboard."})
+            return False
+        if session and not secrets.compare_digest(self.headers.get("X-Dashboard-Token", "").encode("utf-8"), self.server.token.encode("ascii")):
+            self._send(403, {"error": "Reopen the complete dashboard address printed in your terminal."})
+            return False
+        return True
+
+    def do_GET(self):
+        path = urlsplit(self.path)
+        if not self._trusted(session=path.path.startswith("/api/")):
+            return
+        if path.path in ASSETS:
+            name, content_type = ASSETS[path.path]
+            self._send(200, files("synthdfbench").joinpath("dashboard_assets", name).read_bytes(), content_type)
+            return
+        try:
+            args = parse_qs(path.query)
+            if path.path == "/api/experiments":
+                value = self.server.store.list_experiments()
+            elif path.path == "/api/creation-options":
+                value = self.server.creation.options()
+            elif path.path == "/api/creation":
+                value = self.server.creation.latest()
+            elif path.path == "/api/experiment":
+                value = self.server.store.load(args.get("key", [""])[0])
+            elif path.path == "/api/report":
+                value = self.server.store.read_saved_report(args.get("key", [""])[0],
+                    args.get("report", [""])[0]).model_dump(mode="json")
+            else:
+                self._send(404, {"error": "Unknown dashboard page."})
+                return
+            self._send(200, value)
+        except (OSError, ValueError, SynthDFBenchError) as error:
+            self._send(400, {"error": str(error)})
+        except Exception:
+            logging.getLogger("synthdfbench.dashboard").exception("dashboard request failed")
+            self._send(500, {"error": "The dashboard could not load this data. Check the terminal for details."})
+
+    def do_POST(self):
+        if not self._trusted(session=True):
+            return
+        if self.path not in {"/api/open-folder", "/api/create-experiment"}:
+            self._send(404, {"error": "Unknown dashboard action."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 65536 or self.headers.get_content_type() != "application/json":
+                raise ValueError("expected a JSON request no larger than 64 KiB")
+            selection = json.loads(self.rfile.read(length))
+            if self.path == "/api/create-experiment":
+                self._send(202, self.server.creation.start(selection))
+                return
+            if not isinstance(selection, dict) or set(selection) - {"key", "target", "case_id"}:
+                raise ValueError("invalid folder selection")
+            if not all(isinstance(value, str) for value in selection.values()):
+                raise ValueError("folder selections must be text")
+            folder = self.server.store.folder(selection.get("key", ""), selection.get("target", ""),
+                                               selection.get("case_id"))
+            self.server.folder_opener(folder)
+            self._send(200, {"opened": str(folder)})
+        except CreationConflict as error:
+            self._send(409, {"error": str(error)})
+        except (OSError, ValueError, SynthDFBenchError) as error:
+            self._send(400, {"error": str(error)})
+        except Exception:
+            logging.getLogger("synthdfbench.dashboard").exception("dashboard action failed")
+            self._send(500, {"error": "The action could not finish. Check generation status before submitting again."})
+
+
+def run_dashboard(project_dir: Path, *, experiments_dir: Path | None = None,
+                  results_dir: Path | None = None, port: int = 0, browser: bool = True) -> None:
+    store = DashboardStore(project_dir, experiments_dir=experiments_dir, results_dir=results_dir)
+    with DashboardServer(store, port) as server:
+        print(f"Dashboard: {server.url}", flush=True)
+        print("Keep this terminal running. Press Ctrl+C to stop the dashboard.", flush=True)
+        if browser:
+            try:
+                if not webbrowser.open(server.url):
+                    print("Open the dashboard address above in your browser.", flush=True)
+            except webbrowser.Error:
+                print("Open the dashboard address above in your browser.", flush=True)
+        try:
+            server.serve_forever(poll_interval=0.25)
+        except KeyboardInterrupt:
+            print("Dashboard stopped.", flush=True)

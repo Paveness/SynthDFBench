@@ -3,7 +3,8 @@
 A Python CLI framework for generating synthetic forensic artifacts, applying
 controlled mutations, recording forensic-tool attempts and comparing their results.
 It currently includes SQLite demo cases, matching control/corrupted experiments,
-CSV evaluation, manual tool-run records and combined experiment reports.
+CSV evaluation, manual tool-run records, combined experiment reports and a local
+browser dashboard.
 
 The project is at the integration MVP stage. Its demo schema and mutations support
 framework development; they are not a general forensic recovery benchmark.
@@ -44,6 +45,30 @@ Create your own local environment after cloning with the commands above.
 
 Omit the case ID to get an automatically generated ID. Reusing an existing ID
 fails without replacing the original case.
+
+### Open the dashboard
+
+With your environment activated, run from this project folder:
+
+~~~cmd
+python -m synthdfbench dashboard
+~~~
+
+Choose **Create experiment** to select a generator, corruption method, seed,
+plugin options and severity levels. The unchanged control is added automatically;
+generation uses the same runner and matching checks as the CLI. A completed
+experiment appears in the sidebar without replacing existing experiments.
+
+Choose a saved experiment in the sidebar to verify its inputs, inspect every
+recorded attempt, open input folders and read saved reports. The GUI discovers
+experiments from their saved metadata; it is not tied to one experiment ID or
+mutator. Keep the terminal open and press Ctrl+C there to stop it.
+
+External tool execution, evaluation, run recording and saving reports continue
+through the existing workflow. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
+for a first experiment and an explanation of each field.
+See the [dashboard walkthrough](docs/dashboard.md) for each step and its purpose,
+custom folder options and an explanation of the code.
 
 ### Complete the demo
 
@@ -301,6 +326,10 @@ plugin's options. The manifest records effective options, including defaults.
   captured exports/reports/attachments, case and experiment links, and validation.
 - Combined experiment reports with all attempts, missing-case coverage, separate
   execution outcomes, compatible-control F1 comparisons and source snapshots.
+- A local browser dashboard for discovering experiments, verifying evidence,
+  inspecting recorded runs and reading saved reports using the same core logic.
+- A GUI creation form with registered plugin options, automatic control,
+  background generation, input validation and duplicate-submission protection.
 - Tests runnable with the standard library, plus optional pytest compatibility.
 - A CI workflow template for Windows/Linux and Python 3.11, 3.12, and 3.13.
 
@@ -341,7 +370,8 @@ The case records Python, SQLite, Pydantic, platform, framework, and plugin versi
    and one tool-output adapter incrementally, keeping the CLI integration test green.
 5. Use the run records and combined report to inspect experiments, then extend to
    multiple seeds after integrating a real artifact profile and output adapter.
-6. Add FastAPI only when remote access or a UI has a concrete use case.
+6. Use the local dashboard to create experiments and inspect saved work. Add run
+   recording forms next; consider an API framework when remote or multi-user access is needed.
 
 Read [architecture decisions](docs/architecture.md) for ownership, reproducibility,
 failure behavior, and schema evolution. Runtime documentation:

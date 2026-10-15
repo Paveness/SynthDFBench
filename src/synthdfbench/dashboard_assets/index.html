@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SynthDFBench · Experiments</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <script src="/creation.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="SynthDFBench home"><span class="brand-icon">S</span><span>SynthDFBench<small>FORENSIC EXPERIMENTS</small></span></a>
+    <div class="sidebar-heading">WORKSPACE <span class="local-dot">LOCAL</span></div>
+    <label class="search-label" for="search">Find an experiment</label>
+    <input id="search" type="search" placeholder="Search experiments…" autocomplete="off">
+    <nav id="experiments" aria-label="Experiments"></nav>
+    <div class="sidebar-footer"><span class="eyebrow">PROJECT FOLDER</span><p id="project-path" class="path">Connecting…</p><p>Saved experiments and recorded tool runs, in one place.</p></div>
+  </aside>
+  <main>
+    <header class="topbar"><div><span class="eyebrow">SYNTHETIC EVIDENCE / BENCHMARKING</span><h1>Experiment overview</h1></div><div class="actions"><button id="help-button" class="secondary">How this works</button><button id="refresh-button" class="secondary">Refresh &amp; verify</button><button id="create-button" class="primary">+ Create experiment</button></div></header>
+    <div id="creation-status" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <div id="content" aria-live="polite"><section class="empty"><span class="eyebrow">OPENING YOUR WORKSPACE</span><h2>Loading experiments…</h2></section></div>
+    <footer class="main-footer">SynthDFBench <span>Generate evidence. Record observations. Compare with ground truth.</span></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="dialog-heading"><h2 id="modal-title"></h2><button id="close-modal" class="secondary">Close</button></div><div id="modal-body"></div></dialog>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <div class="dialog-heading"><div><span class="eyebrow">MATCHING CONTROL + CORRUPTED CASES</span><h2 id="create-title">Create an experiment</h2></div><button id="close-create" class="secondary" type="button">Close</button></div>
+    <p class="muted">Choose the starting evidence and the changes to test. Each case uses the same seed and recipe, with one unchanged control added automatically.</p>
+    <div id="create-error" class="banner error" role="alert" hidden></div>
+    <form id="creation-form">
+      <fieldset id="creation-fields">
+        <section class="form-section"><h3><span class="step-number">1</span> Name &amp; reproducibility</h3>
+          <div class="form-grid">
+            <div class="form-field"><label for="new-experiment-id">Experiment ID <small>optional</small></label><input id="new-experiment-id" placeholder="EXP-BITFLIP-002" maxlength="44" pattern="EXP-[A-Z0-9][A-Z0-9_\-]{0,39}" autocomplete="off" aria-describedby="id-help"><small id="id-help">Use EXP- followed by uppercase letters, numbers, _ or -. Leave blank for an automatic ID. Existing experiments are preserved.</small></div>
+            <div class="form-field"><label for="new-seed">Seed</label><input id="new-seed" inputmode="numeric" pattern="[0-9]{1,19}" required aria-describedby="seed-help"><small id="seed-help">Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.</small></div>
+          </div>
+        </section>
+        <section class="form-section"><h3><span class="step-number">2</span> Evidence recipe</h3>
+          <div id="recipe-fields" class="form-grid"></div>
+        </section>
+        <section class="form-section"><h3><span class="step-number">3</span> Corruption levels</h3>
+          <div class="form-field"><label for="new-severities">Severities</label><input id="new-severities" placeholder="0.1, 0.2, 0.4" required aria-describedby="severities-help"><small id="severities-help">Separate levels with commas. Enter unique values greater than 0 and at most 1. Control severity 0 is added automatically. Up to 20 corrupted variants.</small></div>
+          <p id="mutation-help" class="banner warning"></p>
+        </section>
+        <section class="creation-preview"><span class="eyebrow">WHAT WILL BE CREATED</span><p id="creation-summary"></p><small>Saved under</small><p id="creation-destination" class="path"></p><p class="metadata">Only a complete, verified set is published. Generation creates test inputs; Autopsy or other tool testing is a separate step.</p></section>
+      </fieldset>
+      <div class="form-footer"><p id="create-progress" role="status" aria-live="polite">Review your recipe, then generate the cases.</p><button id="submit-creation" type="submit" class="primary">Generate experiment</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

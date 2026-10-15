@@ -1,0 +1,254 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const token = location.hash.slice(1) || sessionStorage.getItem("dashboard-token") || "";
+if (token) sessionStorage.setItem("dashboard-token", token);
+if (location.hash) history.replaceState(null, "", location.pathname);
+const state = {catalog: null, key: null, data: null, caseId: null, group: "all", revision: 0};
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+};
+const add = (parent, ...nodes) => { parent.append(...nodes); return parent; };
+const button = (text, action, cls = "secondary") => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", action); return b; };
+const date = (value) => value ? new Date(value).toLocaleString() : "Not recorded";
+const score = (value) => value === null || value === undefined ? "—" : Number(value).toFixed(2);
+const readable = (value) => String(value).replaceAll("_", " ");
+const badge = (text, kind = "") => el("span", `badge ${kind}`, text);
+async function api(path, body) {
+  const response = await fetch(path, {method: body ? "POST" : "GET", cache: "no-store", headers: {
+    "X-Dashboard-Token": token, ...(body ? {"Content-Type": "application/json"} : {})
+  }, ...(body ? {body: JSON.stringify(body)} : {})});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Unable to load the dashboard.");
+  return data;
+}
+function notice(message, error = false) {
+  $("notice").hidden = !message;
+  $("notice").className = `banner ${error ? "error" : ""}`;
+  $("notice").textContent = message;
+}
+function empty(title, message) {
+  return add(el("section", "empty"), el("span", "eyebrow", "WORKSPACE"), el("h2", "", title), el("p", "", message));
+}
+function renderNavigation() {
+  const query = $("search").value.toLowerCase();
+  const entries = (state.catalog?.experiments || []).filter(item => item.experiment_id.toLowerCase().includes(query));
+  $("experiments").replaceChildren(...entries.map(item => {
+    const node = button(item.experiment_id, () => selectExperiment(item.key), "experiment-link");
+    node.append(el("small", "", item.error ? "Needs attention" : `${item.case_count} cases`));
+    if (state.key === item.key) node.setAttribute("aria-current", "page");
+    return node;
+  }));
+  if (!entries.length) $("experiments").append(el("p", "metadata", "No matching experiments."));
+}
+async function refresh() {
+  const revision = ++state.revision;
+  state.data = null;
+  $("refresh-button").disabled = true;
+  $("content").replaceChildren(empty("Checking saved experiments…", "Verifying case files and recorded runs."));
+  notice("");
+  try {
+    const catalog = await api("/api/experiments");
+    if (revision !== state.revision) return;
+    state.catalog = catalog;
+    $("project-path").textContent = catalog.project_dir;
+    if (!catalog.experiments.some(item => item.key === state.key)) state.key = catalog.experiments[0]?.key || null;
+    renderNavigation();
+    if (state.key) await selectExperiment(state.key);
+    else $("content").replaceChildren(empty("No experiments yet", `Choose Create experiment to generate your first matching control and corrupted cases. Looking in: ${catalog.experiments_dir}`));
+  } catch (error) {
+    if (revision === state.revision) $("content").replaceChildren(empty("Workspace unavailable", error.message));
+  } finally { $("refresh-button").disabled = false; }
+}
+async function selectExperiment(key) {
+  const revision = ++state.revision;
+  const changed = state.key !== key;
+  state.key = key;
+  state.data = null;
+  if (changed) { state.caseId = null; state.group = "all"; }
+  renderNavigation(); notice("");
+  $("content").replaceChildren(empty("Verifying this experiment…", "Reading the saved evidence, hashes and recorded attempts."));
+  try {
+    const data = await api(`/api/experiment?key=${encodeURIComponent(key)}`);
+    if (revision !== state.revision) return;
+    state.data = data;
+    if (!data.cases.some(c => c.case_id === state.caseId)) state.caseId = data.cases[0]?.case_id || null;
+    if (!(data.report?.groups || []).some(g => g.group_id === state.group)) state.group = "all";
+    renderExperiment();
+  } catch (error) {
+    if (revision === state.revision) $("content").replaceChildren(empty("Experiment unavailable", error.message));
+  }
+}
+function currentRows() {
+  return (state.data.report?.rows || []).filter(row => state.group === "all" || row.group_id === state.group);
+}
+function panel(title, subtitle) {
+  const node = el("section", "panel");
+  node.append(add(el("div", "panel-head"), add(el("div"), el("h3", "", title), el("p", "", subtitle))));
+  return node;
+}
+async function folder(target, caseId) {
+  const selection = {key: state.key, target, ...(caseId ? {case_id: caseId} : {})};
+  try { const result = await api("/api/open-folder", selection); notice(`Opened folder: ${result.opened}`); }
+  catch (error) { notice(error.message, true); }
+}
+function renderExperiment() {
+  const data = state.data, experiment = data.experiment, rows = currentRows();
+  const root = el("div");
+  const info = add(el("div"), el("span", "eyebrow", "SAVED EXPERIMENT"), el("h2", "", experiment.experiment_id));
+  const tags = el("div", "tags"), config = experiment.baseline_config;
+  for (const value of [`Seed ${config.seed}`, config.generator.name, config.mutator.name]) tags.append(el("span", "tag", value));
+  info.append(tags);
+  root.append(add(el("section", "heading"), info, button("Open experiment folder", () => folder("experiment"))));
+  const workflow = el("div", "workflow");
+  [["Generate", "Create matching control and variants"], ["Verify", "Check saved evidence and records"], ["Test externally", "Use Autopsy or another tool"], ["Compare", "Review exports against ground truth"]].forEach(([name, description], i) => {
+    workflow.append(add(el("div", "step"), add(el("b"), el("span", "number", `0${i + 1}`), document.createTextNode(name)), document.createTextNode(description)));
+  });
+  root.append(workflow);
+  if (data.integrity !== "verified") {
+    root.append(el("div", "banner error", `Experiment validation failed. Scores are withheld. ${data.integrity_error}`));
+    $("content").replaceChildren(root); return;
+  }
+  root.append(el("div", "banner", `Evidence verified · ${data.cases.length} cases share the expected clean inputs and ground truth. Checked ${date(data.checked_at)}.`));
+  if (data.run_error) root.append(el("div", "banner error", `Run validation failed. Scores are withheld; this is not a zero score. ${data.run_error}`));
+  const runs = rows.filter(row => row.run), scored = runs.filter(row => row.run.metrics !== null);
+  const missing = data.cases.filter(c => !runs.some(row => row.case_id === c.case_id)).length;
+  const stats = el("div", "stats");
+  [["GENERATED CASES", data.cases.length, "Matching control + variants"], ["RECORDED ATTEMPTS", data.run_error ? "—" : runs.length, "For the selected tool conditions"], ["SCORED ATTEMPTS", data.run_error ? "—" : scored.length, "Exports compared with ground truth"], ["CASES WITHOUT RUNS", data.run_error ? "—" : missing, "For the selected tool conditions"]].forEach(([label, value, sub]) => {
+    stats.append(add(el("div", "stat"), el("span", "stat-label", label), el("b", "stat-value", value), el("small", "", sub)));
+  });
+  root.append(stats);
+  const layout = el("div", "layout"), left = el("div"), right = el("div");
+  left.append(caseTable(rows), savedReports());
+  const interpretation = panel("What these scores mean", "Keep the test outcome separate from the score.");
+  const text = el("div", "panel-body interpretation");
+  if (data.report) for (const line of data.report.interpretation) text.append(el("p", "", line));
+  else text.append(el("p", "", "A saved experiment contains test inputs. Record a tool attempt and its export with the CLI to see comparison scores here. A missing or failed run is not assigned a zero score."));
+  interpretation.append(text); left.append(interpretation);
+  right.append(caseDetails(rows)); layout.append(left, right); root.append(layout);
+  $("content").replaceChildren(root);
+}
+function caseTable(rows) {
+  const pane = panel("Cases & results", "Select a case to inspect its input and every recorded attempt.");
+  const groups = state.data.report?.groups || [];
+  if (groups.length) {
+    const filter = el("select"); filter.id = "conditions";
+    const all = el("option", "", "All tool conditions"); all.value = "all"; filter.append(all);
+    groups.forEach(g => { const option = el("option", "", `${g.tool.name} ${g.tool.version || "(version unknown)"} · ${g.input_kind} · ${g.group_id}`); option.value = g.group_id; filter.append(option); });
+    filter.value = state.group;
+    filter.addEventListener("change", () => { state.group = filter.value; renderExperiment(); });
+    const label = el("label", "", "Tool conditions"); label.htmlFor = filter.id;
+    pane.append(add(el("div", "conditions"), label, filter));
+  }
+  const table = el("table"), head = el("tr");
+  ["CASE", "SEVERITY", "ATTEMPTS", "F1"].forEach(label => head.append(el("th", "", label)));
+  table.append(add(el("thead"), head)); const body = el("tbody");
+  state.data.cases.forEach(c => {
+    const matching = rows.filter(row => row.case_id === c.case_id && row.run);
+    const tr = el("tr", state.caseId === c.case_id ? "selected" : "");
+    const choose = button(c.role === "control" ? "Control" : "Corrupted variant", () => { state.caseId = c.case_id; renderExperiment(); $("case-detail").focus({preventScroll: true}); }, "case-button");
+    choose.append(el("small", "", c.case_id)); choose.setAttribute("aria-label", `Inspect ${c.case_id}`);
+    choose.setAttribute("aria-pressed", String(state.caseId === c.case_id));
+    tr.append(add(el("td"), choose), el("td", "", c.severity), el("td", "", state.data.run_error ? "Unavailable" : matching.length));
+    const td = el("td");
+    if (matching.length === 1 && matching[0].run.metrics) {
+      const value = matching[0].run.metrics.f1, bar = el("progress"); bar.max = 1; bar.value = value; bar.setAttribute("aria-label", `F1 ${score(value)}`);
+      td.append(add(el("div", "score-line"), el("span", "score", score(value)), bar));
+    } else td.append(el("span", "metadata", matching.length > 1 ? "View attempts" : "—"));
+    tr.append(td); body.append(tr);
+  });
+  table.append(body); pane.append(add(el("div", "table-scroll"), table));
+  pane.append(el("div", "panel-note", "Severity is defined by the selected mutator. F1 measures the evaluator’s matching policy. Multiple attempts remain separate; no score is chosen or averaged."));
+  return pane;
+}
+function caseDetails(rows) {
+  const c = state.data.cases.find(c => c.case_id === state.caseId);
+  const pane = panel("Case inspector", "Input files, observations and provenance");
+  pane.id = "case-detail"; pane.tabIndex = -1;
+  if (!c) return pane;
+  const body = el("div", "panel-body");
+  body.append(el("div", "details-id", c.case_id), add(el("div", "facts"),
+    fact("Role", readable(c.role)), fact("Severity", c.severity), fact("Ground-truth records", c.record_count), fact("Artifact format", c.artifact_format)));
+  [["Artifact input", c.artifact_file, "artifact"], ["Evidence package", c.evidence_file, "evidence"]].forEach(([label, path, target]) => {
+    body.append(add(el("div", "file-block"), el("strong", "", label), el("p", "path", path), button("Open containing folder", () => folder(target, c.case_id))));
+  });
+  body.append(el("p", "metadata", "Use the input kind recorded for your run. ZIP packages are containers, not disk images."));
+  const attempts = rows.filter(row => row.case_id === c.case_id && row.run);
+  body.append(el("h3", "", "Recorded attempts"));
+  if (!attempts.length) body.append(el("p", "metadata", state.data.run_error ? "Unavailable while run validation is failing." : "No recorded attempts for these tool conditions. Testing and recording still happen through your external tool and the CLI."));
+  attempts.forEach(row => body.append(attempt(row)));
+  pane.append(body); return pane;
+}
+function fact(name, value) { return add(el("div", "fact"), el("small", "", name), el("span", "", value)); }
+function attempt(row) {
+  const run = row.run, block = el("article", "attempt");
+  block.append(add(el("div", "attempt-title"), el("h4", "", run.run_id), badge(readable(run.status), run.status === "success" ? "good" : run.status === "failed" ? "bad" : "warn")));
+  block.append(el("p", "metadata", `${run.tool.name} ${run.tool.version || "· version not recorded"} · ${run.input_kind} input`));
+  if (run.metrics) {
+    const values = el("div", "metrics");
+    [["PRECISION", score(run.metrics.precision)], ["RECALL", score(run.metrics.recall)], ["F1", score(run.metrics.f1)], ["TRUE POSITIVES", run.metrics.true_positives], ["FALSE POSITIVES", run.metrics.false_positives], ["FALSE NEGATIVES", run.metrics.false_negatives]].forEach(([key, value]) => values.append(add(el("div", "metric"), el("small", "", key), el("b", "", value))));
+    block.append(values);
+    block.append(el("p", "metadata", row.f1_change_from_control !== null ? `F1 change from ${row.control_run_id}: ${row.f1_change_from_control > 0 ? "+" : ""}${score(row.f1_change_from_control)}` : `Control comparison unavailable: ${readable(row.comparison)}.`));
+  } else block.append(el("p", "metadata", "No evaluation score recorded. This does not mean F1 = 0."));
+  if (run.error) block.append(el("div", "banner error", run.error));
+  const detail = add(el("details"), el("summary", "", "Settings, dates & source files"));
+  const meta = el("div", "metadata");
+  meta.append(el("p", "", `Performed: ${date(run.performed_at)}. Recorded: ${date(run.recorded_at)}.`));
+  meta.append(el("pre", "", run.tool.settings === null ? "Settings not recorded" : JSON.stringify(run.tool.settings, null, 2)));
+  if (run.notes) meta.append(el("p", "", run.notes));
+  meta.append(el("p", "path", row.run_directory));
+  if (run.results) meta.append(el("p", "path", `Export: ${run.results.original_name}\nSHA-256: ${run.results.sha256}`));
+  if (row.evaluation) meta.append(el("p", "", `Matching policy: ${row.evaluation.matching_policy}`));
+  meta.append(el("p", "", "Run observations are manually recorded. File validation checks saved contents; it does not prove which file was selected in an external tool."));
+  detail.append(meta); block.append(detail); return block;
+}
+function savedReports() {
+  const pane = panel("Saved reports", "Previously generated snapshots of this experiment");
+  const reports = state.data.saved_reports;
+  if (state.data.saved_reports_error) pane.append(el("div", "panel-body metadata", state.data.saved_reports_error));
+  if (!reports.length) pane.append(el("p", "panel-body metadata", "No saved reports found. The live overview above is assembled from recorded runs."));
+  reports.forEach(report => {
+    const info = add(el("div"), el("b", "", report.report_id), el("p", "", `${report.status === "current" ? "Matches current runs" : report.status === "snapshot" ? "Saved snapshot · differs from current runs or current runs unavailable" : "Validation failed"} · ${date(report.created_at)}`));
+    if (report.error) info.append(el("p", "", report.error));
+    const read = button("Read report", () => openReport(report)); read.disabled = report.status === "invalid";
+    pane.append(add(el("div", "report-entry"), info, read));
+  });
+  if (reports.length) pane.append(add(el("div", "panel-body"), button("Open reports folder", () => folder("reports"))));
+  return pane;
+}
+function showModal(title, ...nodes) {
+  $("modal-title").textContent = title; $("modal-body").replaceChildren(...nodes);
+  if (!$("modal").open) $("modal").showModal();
+}
+async function openReport(item) {
+  const key = state.key;
+  showModal(item.report_id, el("p", "", "Checking the saved report…"));
+  try {
+    const report = await api(`/api/report?key=${encodeURIComponent(key)}&report=${encodeURIComponent(item.key)}`);
+    if (!$("modal").open || $("modal-title").textContent !== item.report_id) return;
+    const description = el("p", "", `Saved ${date(report.created_at)}. ${item.status === "current" ? "This snapshot matches the runs in the current overview." : "This is a saved snapshot; its run set differs from the overview or current runs could not be validated."}`);
+    const table = el("table"), head = el("tr");
+    ["CASE / RUN", "STATUS", "PRECISION", "RECALL", "F1", "Δ F1"].forEach(h => head.append(el("th", "", h)));
+    table.append(add(el("thead"), head)); const body = el("tbody");
+    report.rows.forEach(row => {
+      const tr = el("tr"), metrics = row.run?.metrics;
+      tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), el("td", "score", score(metrics?.f1)), el("td", "", score(row.f1_change_from_control))); body.append(tr);
+    }); table.append(body);
+    showModal(report.report_id, description, add(el("div", "table-scroll"), table), ...report.interpretation.map(line => el("p", "muted", line)));
+  } catch (error) { showModal(item.report_id, el("div", "banner error", error.message)); }
+}
+$("help-button").addEventListener("click", () => {
+  const steps = el("ol");
+  [["Create or choose an experiment", "Choose Create experiment to select a recipe, seed and corruption levels. The unchanged control is added automatically. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
+   ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
+   ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. The dashboard does not run those tools for you."],
+   ["Record your observation", "Use record-run in the CLI to capture the tool version, settings, outcome and export. Use evaluate or record-run --evaluate to score a compatible normalized export. Failed, unscored and missing attempts remain distinct."],
+   ["Compare and keep a report", "Refresh to load new records. Select matching tool conditions and inspect each attempt. Use report-experiment in the CLI to save a report; the dashboard can then read it."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
+  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates and inspects experiments using the same core code as the CLI. External tool testing, result evaluation and run recording remain separate steps. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active generation to finish."));
+});
+$("close-modal").addEventListener("click", () => $("modal").close());
+$("refresh-button").addEventListener("click", refresh);
+$("search").addEventListener("input", renderNavigation);
+refresh();
