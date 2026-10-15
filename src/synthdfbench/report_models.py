@@ -1,0 +1,97 @@
+"""A combined report is a snapshot of verified inputs and recorded attempts."""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import AwareDatetime, Field, model_validator
+
+from .experiment_models import ExperimentManifest
+from .models import CaseID, Contract, EvaluationReport, Severity, Sha256
+from .tool_run_models import RunID, ToolDetails, ToolRun
+
+ReportID = Annotated[str, Field(pattern=r"^REPORT-[A-Z0-9][A-Z0-9_-]{0,39}$")]
+
+
+class ReportGroup(Contract):
+    group_id: str
+    tool: ToolDetails
+    input_kind: Literal["artifact", "evidence"]
+
+
+class ReportRow(Contract):
+    group_id: str
+    case_id: CaseID
+    role: Literal["control", "corrupted"]
+    severity: Severity
+    status: Literal["success", "partial", "failed", "not_recorded"]
+    run_directory: str | None = None
+    run_sha256: Sha256 | None = None
+    run: ToolRun | None = None
+    evaluation: EvaluationReport | None = None
+    control_run_id: RunID | None = None
+    f1_change_from_control: float | None = Field(default=None, ge=-1, le=1)
+    comparison: Literal[
+        "matched_control", "not_recorded", "not_scored", "tool_metadata_unknown",
+        "no_matching_scored_control", "multiple_matching_controls",
+    ]
+
+    @model_validator(mode="after")
+    def consistent_row(self) -> Self:
+        if self.run is None:
+            if (self.status != "not_recorded" or self.run_directory is not None
+                    or self.run_sha256 is not None or self.evaluation is not None
+                    or self.comparison != "not_recorded"):
+                raise ValueError("missing attempts must not contain invented run data")
+        else:
+            if (self.status != self.run.status or self.case_id != self.run.case.case_id
+                    or self.run_directory is None or self.run_sha256 is None):
+                raise ValueError("row must describe its source run")
+            if (self.evaluation is None) != (self.run.metrics is None):
+                raise ValueError("scored runs must include their evaluation")
+            if self.evaluation is not None and self.evaluation.metrics != self.run.metrics:
+                raise ValueError("row evaluation must match recorded metrics")
+        if self.comparison == "matched_control":
+            if self.control_run_id is None or self.f1_change_from_control is None or self.evaluation is None:
+                raise ValueError("matched comparisons need a control and two scores")
+        elif self.control_run_id is not None or self.f1_change_from_control is not None:
+            raise ValueError("unavailable comparisons must not contain a control or numeric delta")
+        return self
+
+
+class ExperimentReport(Contract):
+    schema_version: Literal["1.0"] = "1.0"
+    report_id: ReportID
+    created_at: AwareDatetime
+    framework_version: str
+    experiment_directory: str
+    experiment_sha256: Sha256
+    experiment: ExperimentManifest
+    runs_directory: str
+    tool_filter: str | None = None
+    selection_policy: Literal["all_recorded_attempts"] = "all_recorded_attempts"
+    groups: list[ReportGroup] = Field(min_length=1)
+    rows: list[ReportRow] = Field(min_length=1)
+    interpretation: list[str]
+
+    @model_validator(mode="after")
+    def complete_coverage(self) -> Self:
+        groups = {group.group_id for group in self.groups}
+        cases = {case.case_id: case for case in self.experiment.cases}
+        if len(groups) != len(self.groups):
+            raise ValueError("report group IDs must be unique")
+        seen_runs = set()
+        for row in self.rows:
+            if row.group_id not in groups or row.case_id not in cases:
+                raise ValueError("row references an unknown group or case")
+            case = cases[row.case_id]
+            if (row.role, row.severity) != (case.role, case.severity):
+                raise ValueError("row role and severity must come from the experiment")
+            if row.run is not None:
+                if row.run.run_id in seen_runs:
+                    raise ValueError("duplicate run ID in report")
+                seen_runs.add(row.run.run_id)
+        for group in groups:
+            for case_id in cases:
+                rows = [row for row in self.rows if row.group_id == group and row.case_id == case_id]
+                if not rows or (any(row.status == "not_recorded" for row in rows) and len(rows) != 1):
+                    raise ValueError("each group needs every case, with no missing row alongside real runs")
+        return self

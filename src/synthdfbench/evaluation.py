@@ -1,0 +1,53 @@
+import logging
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from .errors import SynthDFBenchError
+from .ids import stage_seed
+from .models import EvaluationReport, GroundTruth, PluginSelection
+from .plugins.base import PluginContext
+from .plugins.registry import Registry, default_registry
+from .storage import read_model, sha256, write_json
+from .validation import validate_case
+
+
+def evaluate_case(
+    case_dir: Path, results_path: Path, *, evaluator: PluginSelection | None = None,
+    output: Path | None = None, registry: Registry | None = None,
+) -> Path:
+    registry = registry or default_registry()
+    plugin, options = registry.resolve(
+        "evaluator", evaluator or PluginSelection(name="demo-csv")
+    )
+    manifest = validate_case(case_dir)
+    truth_path = case_dir / "ground_truth.json"
+    truth = read_model(truth_path, GroundTruth)
+    original_hash = sha256(results_path)
+    truth_hash = sha256(truth_path)
+    with tempfile.TemporaryDirectory(prefix="synthdfbench-evaluate-") as temp:
+        ctx = PluginContext(
+            manifest.case_id, stage_seed(manifest.config.seed, "evaluator"), Path(temp),
+            logging.getLogger(f"synthdfbench.evaluation.{manifest.case_id}"),
+        )
+        result = plugin.evaluate(ctx, truth, results_path, options)
+    if sha256(results_path) != original_hash:
+        raise SynthDFBenchError("evaluator modified its input export")
+    # Guard against accidental changes by in-process evaluator plugins.
+    validate_case(case_dir)
+    if sha256(truth_path) != truth_hash:
+        raise SynthDFBenchError("evaluator modified the ground truth")
+    report = EvaluationReport(
+        case_id=manifest.case_id, created_at=datetime.now(timezone.utc),
+        evaluator=plugin.identity, parameters=options.model_dump(mode="json"),
+        results_name=results_path.name, results_sha256=original_hash,
+        ground_truth_sha256=truth_hash, matching_policy=result.matching_policy,
+        metrics=result.metrics,
+    )
+    output = output or case_dir / "evaluations" / f"{plugin.name}-{uuid4().hex}.json"
+    output = output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    write_json(output, report)  # Exclusive create: never overwrite an existing report/file.
+    return output
+

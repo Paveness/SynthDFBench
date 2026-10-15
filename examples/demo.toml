@@ -1,0 +1,20 @@
+# Paths in this file are resolved relative to this file.
+output_dir = "../cases"
+
+[run]
+schema_version = "1.0"
+seed = 12345
+severity = 0.0
+
+[run.generator]
+name = "sqlite-demo"
+
+[run.generator.options]
+records = 10
+
+[run.mutator]
+name = "noop"
+
+[run.image_builder]
+name = "zip-bundle"
+

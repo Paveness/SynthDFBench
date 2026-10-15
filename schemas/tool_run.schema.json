@@ -1,0 +1,408 @@
+{
+  "$defs": {
+    "ArtifactSet": {
+      "additionalProperties": false,
+      "description": "Paths are relative to a stage directory, or to the case in a manifest.",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "format": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Format",
+          "type": "string"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "primary",
+        "files"
+      ],
+      "title": "ArtifactSet",
+      "type": "object"
+    },
+    "CapturedFile": {
+      "additionalProperties": false,
+      "properties": {
+        "original_name": {
+          "title": "Original Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "source_path": {
+          "minLength": 1,
+          "title": "Source Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes",
+        "original_name",
+        "source_path"
+      ],
+      "title": "CapturedFile",
+      "type": "object"
+    },
+    "CaseReference": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "directory": {
+          "minLength": 1,
+          "title": "Directory",
+          "type": "string"
+        },
+        "ground_truth_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ground Truth Sha256",
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "directory",
+        "manifest_sha256",
+        "ground_truth_sha256"
+      ],
+      "title": "CaseReference",
+      "type": "object"
+    },
+    "ExperimentReference": {
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "minLength": 1,
+          "title": "Directory",
+          "type": "string"
+        },
+        "experiment_id": {
+          "pattern": "^EXP-[A-Z0-9][A-Z0-9_-]{0,39}$",
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "directory",
+        "manifest_sha256"
+      ],
+      "title": "ExperimentReference",
+      "type": "object"
+    },
+    "FileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "f1": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "F1",
+          "type": "number"
+        },
+        "false_negatives": {
+          "minimum": 0,
+          "title": "False Negatives",
+          "type": "integer"
+        },
+        "false_positives": {
+          "minimum": 0,
+          "title": "False Positives",
+          "type": "integer"
+        },
+        "precision": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Precision",
+          "type": "number"
+        },
+        "recall": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Recall",
+          "type": "number"
+        },
+        "true_positives": {
+          "minimum": 0,
+          "title": "True Positives",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "true_positives",
+        "false_positives",
+        "false_negatives",
+        "precision",
+        "recall",
+        "f1"
+      ],
+      "title": "Metrics",
+      "type": "object"
+    },
+    "ToolDetails": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settings"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ToolDetails",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attachments": {
+      "items": {
+        "$ref": "#/$defs/CapturedFile"
+      },
+      "title": "Attachments",
+      "type": "array"
+    },
+    "case": {
+      "$ref": "#/$defs/CaseReference"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapturedFile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "experiment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExperimentReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "framework_version": {
+      "title": "Framework Version",
+      "type": "string"
+    },
+    "input_bundle": {
+      "$ref": "#/$defs/ArtifactSet"
+    },
+    "input_files": {
+      "items": {
+        "$ref": "#/$defs/FileDigest"
+      },
+      "minItems": 1,
+      "title": "Input Files",
+      "type": "array"
+    },
+    "input_kind": {
+      "enum": [
+        "artifact",
+        "evidence"
+      ],
+      "title": "Input Kind",
+      "type": "string"
+    },
+    "metrics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Metrics"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+    },
+    "performed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Performed At"
+    },
+    "recorded_at": {
+      "format": "date-time",
+      "title": "Recorded At",
+      "type": "string"
+    },
+    "recording_method": {
+      "const": "manual",
+      "default": "manual",
+      "title": "Recording Method",
+      "type": "string"
+    },
+    "results": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapturedFile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "run_id": {
+      "pattern": "^RUN-[A-Z0-9][A-Z0-9_-]{0,39}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "success",
+        "partial",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "tool": {
+      "$ref": "#/$defs/ToolDetails"
+    }
+  },
+  "required": [
+    "tool",
+    "status",
+    "run_id",
+    "recorded_at",
+    "framework_version",
+    "case",
+    "input_kind",
+    "input_bundle",
+    "input_files"
+  ],
+  "title": "ToolRun",
+  "type": "object"
+}

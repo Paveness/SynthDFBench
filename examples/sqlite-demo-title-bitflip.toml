@@ -1,0 +1,21 @@
+# Readable data corruption for the first Autopsy export-and-score experiment.
+# Same recipe/seed for control (--severity 0) and changed (--severity 0.2).
+output_dir = "../cases"
+
+[run]
+schema_version = "1.0"
+seed = 12345
+# 0.2 changes 40 of 200 titles; it does not remove records or pages.
+severity = 0.2
+
+[run.generator]
+name = "sqlite-demo"
+
+[run.generator.options]
+records = 200
+
+[run.mutator]
+name = "sqlite-demo-title-bitflip"
+
+[run.image_builder]
+name = "zip-bundle"

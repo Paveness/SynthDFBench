@@ -1,0 +1,350 @@
+# SynthDFBench
+
+A Python CLI framework for generating synthetic forensic artifacts, applying
+controlled mutations, recording forensic-tool attempts and comparing their results.
+It currently includes SQLite demo cases, matching control/corrupted experiments,
+CSV evaluation, manual tool-run records and combined experiment reports.
+
+The project is at the integration MVP stage. Its demo schema and mutations support
+framework development; they are not a general forensic recovery benchmark.
+
+Source repository: [Paveness/SynthDFBench](https://github.com/Paveness/SynthDFBench)
+(private; access must be granted to collaborators).
+
+To obtain a fresh copy after receiving repository access:
+
+~~~cmd
+git clone https://github.com/Paveness/SynthDFBench.git
+cd SynthDFBench
+~~~
+
+Generated cases, experiments, result exports/reports and local virtual environments
+are excluded from Git. They remain on the machine that generated them. See the
+[GitHub workflow guide](docs/github-workflow.md) for saving changes and collaboration.
+
+## Start here
+
+Use Python **3.11 or newer**. For a fresh installation, run these Windows
+Command Prompt commands from this repository directory:
+
+~~~cmd
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -c constraints.txt -e .
+.venv\Scripts\python.exe -m synthdfbench generate --config examples/demo.toml --case-id CASE-FIRST
+.venv\Scripts\python.exe -m synthdfbench validate cases/CASE-FIRST
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+~~~
+
+Activation is optional. When your prompt already starts with **(.venv)**, use
+**python** instead of **.venv\Scripts\python.exe** in these commands.
+The installed console command is also available as **.venv\Scripts\synthdfbench.exe**.
+On macOS/Linux, use
+**python3 -m venv .venv** and **.venv/bin/python** in place of the Windows commands.
+Create your own local environment after cloning with the commands above.
+
+Omit the case ID to get an automatically generated ID. Reusing an existing ID
+fails without replacing the original case.
+
+### Complete the demo
+
+~~~cmd
+.venv\Scripts\python.exe examples/export_demo_results.py cases/CASE-FIRST --output demo-results.csv
+.venv\Scripts\python.exe -m synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
+~~~
+
+The export script reads the mutated SQLite database. With the default no-op
+mutation it yields 10 correct records, precision 1, recall 1, and F1 1.
+This is an integration smoke test. It does not measure the recovery ability of
+Autopsy, AXIOM, FTK, or another forensic tool.
+
+### First SQLite corruption experiment
+
+Start with **sqlite-demo-title-bitflip** for a readable Autopsy export exercise.
+It changes one title byte in a seeded subset of demo records, keeps all rows
+queryable, and verifies both structural integrity and the intended field changes.
+See the [readable corruption walkthrough](docs/readable-sqlite-corruption.md)
+for new paired cases, expected scores, and the limits of this experiment.
+
+### Generate a matching experiment in one command
+
+With your virtual environment activated, run:
+
+~~~cmd
+python -m synthdfbench experiment --config examples/sqlite-demo-title-bitflip.toml --severities 0.1 0.2 0.4 --experiment-id EXP-BITFLIP-001
+python -m synthdfbench validate-experiment experiments\EXP-BITFLIP-001
+~~~
+
+This produces an unchanged control and three corrupted cases under
+**experiments/EXP-BITFLIP-001/cases/**. All use the same seed and plugin settings.
+The runner checks that their actual clean evidence bytes and ground-truth contents
+match, checks the control is unchanged, and publishes the whole set together.
+Existing experiments are protected; use a new ID or omit it for an automatic ID.
+The selected mutator must support a byte-preserving severity-zero control.
+
+**experiment.json** links each severity to its case, artifact and evidence paths.
+It describes generation only: tool_status is **not_run**, and it contains no
+forensic-tool scores. Autopsy execution, export and evaluation remain separate.
+Read the [experiment runner walkthrough](docs/experiment-runner.md) for each
+step, its purpose, example output and the implementation map.
+
+### Record a forensic-tool attempt
+
+After testing a case and exporting its results, use **record-run** to save the
+tool version, settings, outcome and protected-by-checksum copies of its outputs.
+Use **validate-run** to check those copies and their links to the original case.
+The default location is **results/<experiment-or-case-ID>/runs/<run-ID>/**.
+Folders are created automatically. This records manual observations; it does
+not launch Autopsy. Failed exports retain an error description and no score.
+Read the [tool run recording walkthrough](docs/tool-run-recording.md) for the
+step-by-step explanation and commands for your EXP-BITFLIP-001 results.
+
+### Combine recorded attempts into an experiment report
+
+~~~cmd
+python -m synthdfbench report-experiment experiments\EXP-BITFLIP-001 --tool Autopsy --report-id REPORT-AUTOPSY-001
+~~~
+
+This validates the experiment and recorded attempts, groups matching tool settings,
+and writes **report.md**, **report.csv**, **report.json** and checksums under
+**results/EXP-BITFLIP-001/reports/REPORT-AUTOPSY-001/**. Every selected attempt is
+retained; failures and missing results have no invented scores. F1 changes require
+one eligible matching control. Omit the report ID to create a new snapshot with an
+automatic ID. Read the [combined report walkthrough](docs/combined-experiment-report.md)
+for the implementation steps, comparison policy and interpretation of your results.
+
+The **sqlite-tail-truncate** plugin removes whole pages from the end of a
+standalone SQLite database copy. It preserves page 1, logs the exact deleted
+range, and leaves the original evidence and ground truth intact.
+See the [step-by-step walkthrough](docs/first-sqlite-corruption.md) for the code,
+severity definition, paired control/damaged cases, tests, and Autopsy workflow.
+
+## Architecture
+
+~~~text
+CLI (argparse)
+  |
+  +-- configuration (TOML + validated overrides)
+  |
+  +-- generate_experiment() ---> matching control + variants + experiment.json
+  |       (calls generate_case for each variant, then verifies matching inputs)
+  |
+  +-- generate_case()
+        |
+        +-- Generator ------> clean artifact bundle + semantic ground truth
+        +-- Mutator --------> separate mutated bundle + exact change descriptions
+        +-- ImageBuilder ---> evidence container containing mutated files only
+        +-- Core -----------> manifest + checksums + validation + case publication
+
+External forensic tool ---> normalized result export
+                                      |
+                                 evaluate_case()
+                                      |
+                                  Evaluator
+                                      |
+                              evaluation report
+                                      |
+tool version + settings + outcome ---> record_tool_run()
+                                      |
+                              run record + output copies
+~~~
+
+The CLI is a thin adapter. The reusable service functions are **generate_case**,
+**validate_case**, **evaluate_case**, **record_tool_run**, and **validate_tool_run**.
+They contain no command-line parsing
+and can later be called by a FastAPI layer or a batch runner.
+
+| Part | Responsibility | Starting file |
+|---|---|---|
+| CLI | Parse commands, configure console logs, return exit codes | src/synthdfbench/cli.py |
+| Configuration | Defaults, TOML, CLI precedence, path resolution | src/synthdfbench/config.py |
+| Contracts | Typed config, artifacts, truth, mutations, manifest, scores | src/synthdfbench/models.py |
+| Interfaces | Generator, Mutator, ImageBuilder, Evaluator | src/synthdfbench/plugins/base.py |
+| Registry | Explicit plugin registration and option validation | src/synthdfbench/plugins/registry.py |
+| Orchestration | Run stages, preserve evidence, record provenance | src/synthdfbench/pipeline.py |
+| Experiments | Generate matching variants, verify and publish the set | src/synthdfbench/experiments.py |
+| Experiment contracts | Plan, case links and generation manifest | src/synthdfbench/experiment_models.py |
+| Case storage | Safe paths, hashes, ID reservation, staging, logging | src/synthdfbench/storage.py |
+| Validation | Schemas, cross-document consistency, file integrity | src/synthdfbench/validation.py |
+| Evaluation | Validate case, invoke evaluator, save a separate report | src/synthdfbench/evaluation.py |
+| Tool runs | Save manual observations, output copies and verified links | src/synthdfbench/tool_runs.py |
+| Tool run contracts | Tool metadata, outcomes, inputs and captured outputs | src/synthdfbench/tool_run_models.py |
+| Combined reports | Verified run comparisons and Markdown/CSV/JSON snapshots | src/synthdfbench/reports.py |
+| Report contracts | Groups, rows and source snapshots | src/synthdfbench/report_models.py |
+
+### Repository layout
+
+~~~text
+synthdfbench/
+  pyproject.toml
+  constraints.txt
+  README.md
+  .gitignore
+  .github/workflows/tests.yml
+  docs/
+    architecture.md
+    plugin-guide.md
+    first-sqlite-corruption.md
+    readable-sqlite-corruption.md
+    experiment-runner.md
+    tool-run-recording.md
+    combined-experiment-report.md
+  examples/
+    demo.toml
+    sqlite-tail-truncate.toml
+    sqlite-demo-title-bitflip.toml
+    export_demo_results.py
+    autopsy-file-type-settings.json
+  schemas/
+    config.schema.json
+    manifest.schema.json
+    ground_truth.schema.json
+    mutation.schema.json
+    evaluation.schema.json
+    experiment.schema.json
+    tool_run.schema.json
+    experiment_report.schema.json
+  src/synthdfbench/
+    __init__.py
+    __main__.py
+    cli.py
+    config.py
+    errors.py
+    ids.py
+    models.py
+    pipeline.py
+    experiments.py
+    experiment_models.py
+    tool_runs.py
+    tool_run_models.py
+    reports.py
+    report_models.py
+    storage.py
+    validation.py
+    evaluation.py
+    schema_export.py
+    plugins/
+      base.py
+      registry.py
+      builtin.py
+      sqlite_tail_truncate.py
+      sqlite_demo_title_bitflip.py
+  tests/
+    test_config_contracts.py
+    test_pipeline.py
+    test_evaluation_cli.py
+    test_sqlite_tail_truncate.py
+    test_sqlite_demo_title_bitflip.py
+    test_experiments.py
+    test_tool_runs.py
+    test_reports.py
+~~~
+
+### Generated case
+
+~~~text
+cases/CASE-FIRST/
+  manifest.json
+  ground_truth.json
+  mutation.json
+  checksums.sha256
+  run.log
+  artifacts/
+    clean/history.sqlite
+    mutated/history.sqlite
+  evidence/
+    evidence.zip
+  evaluations/                # created when evaluate runs
+    demo-csv-<unique-id>.json
+~~~
+
+## CLI commands
+
+~~~text
+synthdfbench generate --config examples/demo.toml
+synthdfbench generate --seed 42 --records 100 --output-dir cases
+synthdfbench experiment --config examples/sqlite-demo-title-bitflip.toml --severities 0.1 0.2
+synthdfbench validate-experiment experiments/EXP-BITFLIP-001
+synthdfbench validate cases/CASE-FIRST
+synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
+synthdfbench record-run cases/CASE-FIRST --tool Autopsy --status success --results demo-results.csv --evaluate
+synthdfbench validate-run results/CASE-FIRST/runs/<run-ID>
+synthdfbench report-experiment experiments/EXP-BITFLIP-001 --tool Autopsy
+synthdfbench plugins
+synthdfbench schemas --output schemas
+synthdfbench --log-level DEBUG generate --config examples/demo.toml
+~~~
+
+Run **--help** on the root or a subcommand for all flags. Successful generate
+and evaluate commands print one output path on stdout; logs go to stderr.
+Exit codes: 0 success, 1 configuration/plugin/case failure, 2 command syntax error.
+
+Config precedence is **defaults < TOML < explicit CLI overrides**.
+Paths inside a TOML file are relative to that file; paths supplied on the CLI
+are relative to the current directory. Unknown configuration fields and
+plugin options are rejected. Switching a plugin by CLI clears the previous
+plugin's options. The manifest records effective options, including defaults.
+
+## What is implemented
+
+- A seeded SQLite integration generator and independent RNG seeds per stage.
+- A SQLite tail-truncation mutation with exact byte/page logging and a zero-severity control.
+- A readable demo title bit-flip mutation with live-record targeting and post-mutation SQL checks.
+- Explicit plugin interfaces and a registry with versioned identities.
+- Portable case IDs, exclusive reservations, isolated staging, and case publication.
+- Pydantic validation and exported version 1.0 JSON Schema contracts.
+- Clean/mutated artifact separation, multi-file bundles, and SHA-256 inventories.
+- Logging to stderr and per-case UTC logs.
+- Matching experiment generation with verified control, clean bytes, semantic truth,
+  per-case manifest hashes, experiment checksum and atomic publication.
+- CSV evaluation with precision, recall, F1, and source export hashes.
+- Manual tool-run recording with version/settings, separate outcomes and scores,
+  captured exports/reports/attachments, case and experiment links, and validation.
+- Combined experiment reports with all attempts, missing-case coverage, separate
+  execution outcomes, compatible-control F1 comparisons and source snapshots.
+- Tests runnable with the standard library, plus optional pytest compatibility.
+- A CI workflow template for Windows/Linux and Python 3.11, 3.12, and 3.13.
+
+## Current scope
+
+The **sqlite-demo** schema is synthetic and is not a Chrome History schema.
+The **noop** mutator only accepts severity 0.
+The **sqlite-demo-title-bitflip** mutator changes a seeded fraction of demo title
+values, rounded up, with one bit flipped per selected record. All rows remain
+readable. This is a field-fidelity exercise using the demo schema, not a general
+browser-artifact corruption or recovery algorithm.
+The **sqlite-tail-truncate** mutator accepts severity 0 through 1, defined as the
+fraction of pages after page 1 to remove, rounded up. It requires a closed,
+standalone, initially valid SQLite database in rollback mode. WAL/journal
+sidecars are rejected. It models page-aligned tail loss, not a record-loss percentage.
+The **zip-bundle** builder produces a deterministic ZIP container; it is not
+a raw disk image, filesystem image, or E01 implementation.
+The **demo-csv** evaluator expects normalized CSV, not an Autopsy-native export.
+
+Each is a replaceable integration example for the relevant teammate.
+The experiment runner currently handles one seed, one generator, one mutator and
+one builder per invocation, varying severity. It reuses case generation and
+rejects generators that produce different starting evidence for the same settings.
+No FastAPI server, database service, Docker dependency, automatic tool execution,
+multi-seed aggregation or reproduce command is included.
+
+Repeat runs with the same effective settings produce matching demo evidence
+bytes in the same tested environment. Case IDs, timestamps, logs, and manifests
+vary. Cross-version or cross-platform SQLite byte equality has not been established.
+The case records Python, SQLite, Pydantic, platform, framework, and plugin versions.
+
+## Your next steps as Member 1
+
+1. Run the demo and inspect the three shared JSON documents.
+2. Review the version 1.0 contracts with all four teammates before they implement plugins.
+3. Give each teammate the [plugin guide](docs/plugin-guide.md) and a passing example case.
+4. Integrate a real SQLite profile, one mutation operator, one disk-image builder,
+   and one tool-output adapter incrementally, keeping the CLI integration test green.
+5. Use the run records and combined report to inspect experiments, then extend to
+   multiple seeds after integrating a real artifact profile and output adapter.
+6. Add FastAPI only when remote access or a UI has a concrete use case.
+
+Read [architecture decisions](docs/architecture.md) for ownership, reproducibility,
+failure behavior, and schema evolution. Runtime documentation:
+[Python TOML loading](https://docs.python.org/3/library/tomllib.html) and
+[Pydantic JSON Schema generation](https://docs.pydantic.dev/latest/concepts/json_schema/).
+

@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+cases/
+experiments/
+demo-output/
+*.log
+results/
+
+# Machine-specific secrets and test output
+.env
+.env.*
+!.env.example
+!.env.sample
+.coverage
+htmlcov/
+smoke/
+/demo-results.csv

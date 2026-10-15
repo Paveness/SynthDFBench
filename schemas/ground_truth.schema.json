@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "Record": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Fields",
+          "type": "object"
+        },
+        "record_id": {
+          "minLength": 1,
+          "title": "Record Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_id",
+        "fields"
+      ],
+      "title": "Record",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifact_type": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Artifact Type",
+      "type": "string"
+    },
+    "case_id": {
+      "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+    },
+    "profile": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Profile",
+      "type": "string"
+    },
+    "records": {
+      "items": {
+        "$ref": "#/$defs/Record"
+      },
+      "title": "Records",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "artifact_type",
+    "profile",
+    "records"
+  ],
+  "title": "GroundTruth",
+  "type": "object"
+}

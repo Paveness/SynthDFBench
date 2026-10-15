@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from pathlib import Path
+
+from . import __version__
+from .config import load_config
+from .evaluation import evaluate_case
+from .experiments import generate_experiment, validate_experiment
+from .models import PluginSelection
+from .pipeline import generate_case
+from .reports import generate_experiment_report
+from .plugins.registry import default_registry
+from .schema_export import export_schemas
+from .tool_run_models import RunObservation, ToolDetails
+from .tool_runs import record_tool_run, validate_tool_run
+from .validation import validate_case
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="synthdfbench", description="Synthetic DFIR case framework")
+    root.add_argument("--version", action="version", version=__version__)
+    root.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"], default="INFO")
+    commands = root.add_subparsers(dest="command", required=True)
+    generate = commands.add_parser("generate", help="Generate and verify one complete case")
+    generate.add_argument("--config", type=Path)
+    generate.add_argument("--output-dir", type=Path)
+    generate.add_argument("--case-id")
+    generate.add_argument("--seed", type=int)
+    generate.add_argument("--generator")
+    generate.add_argument("--mutator")
+    generate.add_argument("--image-builder")
+    generate.add_argument("--records", type=int, help="sqlite-demo record count")
+    generate.add_argument("--severity", type=float)
+    experiment = commands.add_parser("experiment", help="Generate a matching control and corrupted cases")
+    experiment.add_argument("--config", type=Path, help="Use the same TOML recipe as generate")
+    experiment.add_argument("--output-dir", type=Path, default=Path("experiments"),
+                            help="Experiment directory (default: ./experiments; separate from case config)")
+    experiment.add_argument("--experiment-id", help="EXP- followed by 1-40 uppercase letters, digits, _ or -")
+    experiment.add_argument("--severities", type=float, nargs="+", required=True,
+                            help="Unique levels >0 and <=1; control 0 is added automatically")
+    experiment.add_argument("--seed", type=int)
+    experiment.add_argument("--generator")
+    experiment.add_argument("--mutator")
+    experiment.add_argument("--image-builder")
+    experiment.add_argument("--records", type=int, help="sqlite-demo record count")
+    validate_experiment_cmd = commands.add_parser(
+        "validate-experiment", help="Verify matching inputs, linked cases and all hashes",
+    )
+    validate_experiment_cmd.add_argument("experiment_dir", type=Path)
+    validate = commands.add_parser("validate", help="Validate contracts, links, and SHA-256 hashes")
+    validate.add_argument("case_dir", type=Path)
+    evaluate = commands.add_parser("evaluate", help="Score a normalized CSV export")
+    evaluate.add_argument("case_dir", type=Path)
+    evaluate.add_argument("--results", type=Path, required=True)
+    evaluate.add_argument("--evaluator", default="demo-csv")
+    evaluate.add_argument("--output", type=Path)
+    record = commands.add_parser("record-run", help="Record a manual tool attempt and preserve its outputs")
+    record.add_argument("case_dir", type=Path)
+    record.add_argument("--tool", required=True, help="Tool name, e.g. Autopsy")
+    record.add_argument("--tool-version", help="Actual tested version; omitted means not recorded")
+    record.add_argument("--settings-file", type=Path, help="JSON object of settings actually used")
+    record.add_argument("--status", choices=("success", "partial", "failed"), required=True)
+    record.add_argument("--results", type=Path, help="Original exported file; required for success/partial")
+    scoring = record.add_mutually_exclusive_group()
+    scoring.add_argument("--evaluation", type=Path, help="Existing evaluation JSON to verify and archive")
+    scoring.add_argument("--evaluate", action="store_true", help="Score a normalized CSV while recording")
+    record.add_argument("--evaluator", help="Evaluator plugin for --evaluate (default: demo-csv)")
+    record.add_argument("--input-kind", choices=("artifact", "evidence"), default="artifact",
+                        help="Input used by the tool: mutated bundle or packaged evidence")
+    record.add_argument("--error", help="Error/limitation description; required for partial/failed")
+    record.add_argument("--notes", default="")
+    record.add_argument("--performed-at", help="Actual test timestamp with timezone; omit if unknown")
+    record.add_argument("--attachment", type=Path, action="append", default=[], help="Screenshot/log; repeatable")
+    record.add_argument("--run-id", help="RUN- followed by 1-40 uppercase letters, digits, _ or -")
+    record.add_argument("--output-dir", type=Path, help="Default: results/<experiment-or-case-ID>/runs")
+    record.add_argument("--experiment-dir", type=Path, help="Normally detected from the case directory")
+    validate_run = commands.add_parser("validate-run", help="Verify a saved run, captured outputs and input case")
+    validate_run.add_argument("run_dir", type=Path)
+    validate_run.add_argument("--case-dir", type=Path, help="Override if the original case has moved")
+    validate_run.add_argument("--experiment-dir", type=Path, help="Override experiment location if needed")
+    report = commands.add_parser("report-experiment", help="Combine verified recorded attempts into Markdown, CSV and JSON")
+    report.add_argument("experiment_dir", type=Path)
+    report.add_argument("--runs-dir", type=Path, help="Default: results/<experiment-ID>/runs")
+    report.add_argument("--tool", help="Filter by tool name (case-insensitive); retain all matching attempts")
+    report.add_argument("--output-dir", type=Path, help="Default: results/<experiment-ID>/reports")
+    report.add_argument("--report-id", help="REPORT- followed by 1-40 uppercase letters, digits, _ or -")
+    commands.add_parser("plugins", help="List registered plugins and their option schemas")
+    schemas = commands.add_parser("schemas", help="Export/update JSON Schema contract files")
+    schemas.add_argument("--output", type=Path, default=Path("schemas"))
+    return root
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    logger = logging.getLogger("synthdfbench")
+    console = logging.StreamHandler()  # stderr; stdout is reserved for command results.
+    console.setLevel(args.log_level)
+    console.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    previous_level, previous_propagate = logger.level, logger.propagate
+    logger.setLevel(logging.DEBUG)
+    logger.propagate = False
+    logger.addHandler(console)
+    try:
+        if args.command == "generate":
+            overrides = {
+                key: getattr(args, key)
+                for key in ("output_dir", "seed", "generator", "mutator", "image_builder", "records", "severity")
+            }
+            result = generate_case(load_config(args.config, overrides), case_id=args.case_id)
+            print(result)
+        elif args.command == "validate":
+            validate_case(args.case_dir)
+            print(f"Verified {args.case_dir.resolve()}")
+        elif args.command == "experiment":
+            overrides = {key: getattr(args, key) for key in
+                         ("seed", "generator", "mutator", "image_builder", "records")}
+            settings = load_config(args.config, overrides)
+            result = generate_experiment(
+                settings.run, args.output_dir, severities=args.severities,
+                experiment_id=args.experiment_id,
+            )
+            print(result)
+        elif args.command == "validate-experiment":
+            validate_experiment(args.experiment_dir)
+            print(f"Verified matching experiment {args.experiment_dir.resolve()}")
+        elif args.command == "evaluate":
+            result = evaluate_case(
+                args.case_dir, args.results, evaluator=PluginSelection(name=args.evaluator),
+                output=args.output,
+            )
+            print(result)
+        elif args.command == "record-run":
+            if args.evaluator is not None and not args.evaluate:
+                raise ValueError("--evaluator requires --evaluate")
+            settings = None
+            if args.settings_file is not None:
+                settings = json.loads(args.settings_file.read_text(encoding="utf-8-sig"))
+            observation = RunObservation(
+                tool=ToolDetails(name=args.tool, version=args.tool_version, settings=settings),
+                status=args.status, performed_at=args.performed_at, error=args.error, notes=args.notes,
+            )
+            result = record_tool_run(
+                args.case_dir, observation, results_path=args.results, evaluation_path=args.evaluation,
+                evaluate=args.evaluate,
+                evaluator=PluginSelection(name=args.evaluator or "demo-csv") if args.evaluate else None,
+                input_kind=args.input_kind, attachments=args.attachment, output_dir=args.output_dir,
+                run_id=args.run_id, experiment_dir=args.experiment_dir,
+            )
+            print(result)
+        elif args.command == "validate-run":
+            record = validate_tool_run(args.run_dir, case_dir=args.case_dir, experiment_dir=args.experiment_dir)
+            print(f"Verified {record.run_id}: case={record.case.case_id} status={record.status}")
+        elif args.command == "report-experiment":
+            print(generate_experiment_report(args.experiment_dir, runs_dir=args.runs_dir,
+                tool=args.tool, output_dir=args.output_dir, report_id=args.report_id))
+        elif args.command == "plugins":
+            print(json.dumps(default_registry().describe(), indent=2))
+        elif args.command == "schemas":
+            export_schemas(args.output)
+            print(args.output.resolve())
+    except Exception as exc:
+        # Boundary for third-party plugin errors; library APIs preserve exception chains.
+        logger.error("%s", exc, exc_info=args.log_level == "DEBUG")
+        return 1
+    finally:
+        logger.removeHandler(console)
+        console.close()
+        logger.setLevel(previous_level)
+        logger.propagate = previous_propagate
+    return 0
+

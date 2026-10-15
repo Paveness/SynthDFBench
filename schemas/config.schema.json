@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "PluginSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PluginSelection",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 12345,
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "severity": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Severity",
+          "type": "number"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "output_dir": {
+      "default": "cases",
+      "format": "path",
+      "title": "Output Dir",
+      "type": "string"
+    },
+    "run": {
+      "$ref": "#/$defs/RunConfig"
+    }
+  },
+  "title": "Settings",
+  "type": "object"
+}

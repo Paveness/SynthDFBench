@@ -1,0 +1,23 @@
+# Use this SAME recipe for both the control (--severity 0) and damaged case.
+# 200 records gives the demo database more pages than the original 10-row case.
+output_dir = "../cases"
+
+[run]
+schema_version = "1.0"
+seed = 12345
+# Remove ceil(20% of all pages after page 1), starting from the end.
+# This is NOT the fraction of records expected to be lost.
+severity = 0.2
+
+[run.generator]
+name = "sqlite-demo"
+
+[run.generator.options]
+records = 200
+
+[run.mutator]
+name = "sqlite-tail-truncate"
+
+[run.image_builder]
+name = "zip-bundle"
+

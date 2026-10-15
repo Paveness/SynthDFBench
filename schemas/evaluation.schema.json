@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "Metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "f1": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "F1",
+          "type": "number"
+        },
+        "false_negatives": {
+          "minimum": 0,
+          "title": "False Negatives",
+          "type": "integer"
+        },
+        "false_positives": {
+          "minimum": 0,
+          "title": "False Positives",
+          "type": "integer"
+        },
+        "precision": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Precision",
+          "type": "number"
+        },
+        "recall": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Recall",
+          "type": "number"
+        },
+        "true_positives": {
+          "minimum": 0,
+          "title": "True Positives",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "true_positives",
+        "false_positives",
+        "false_negatives",
+        "precision",
+        "recall",
+        "f1"
+      ],
+      "title": "Metrics",
+      "type": "object"
+    },
+    "PluginIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "PluginIdentity",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "case_id": {
+      "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "evaluator": {
+      "$ref": "#/$defs/PluginIdentity"
+    },
+    "ground_truth_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Ground Truth Sha256",
+      "type": "string"
+    },
+    "matching_policy": {
+      "title": "Matching Policy",
+      "type": "string"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
+    },
+    "parameters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "results_name": {
+      "title": "Results Name",
+      "type": "string"
+    },
+    "results_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Results Sha256",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "created_at",
+    "evaluator",
+    "parameters",
+    "results_name",
+    "results_sha256",
+    "ground_truth_sha256",
+    "matching_policy",
+    "metrics"
+  ],
+  "title": "EvaluationReport",
+  "type": "object"
+}

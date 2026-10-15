@@ -1,0 +1,5 @@
+{
+  "ingest_modules": [
+    "File Type Identification"
+  ]
+}

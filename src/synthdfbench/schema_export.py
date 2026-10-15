@@ -1,0 +1,26 @@
+from pathlib import Path
+
+from .config import Settings
+from .experiment_models import ExperimentManifest
+from .models import EvaluationReport, GroundTruth, Manifest, MutationLog
+from .report_models import ExperimentReport
+from .storage import write_json
+from .tool_run_models import ToolRun
+
+SCHEMAS = {
+    "config": Settings, "manifest": Manifest, "ground_truth": GroundTruth,
+    "mutation": MutationLog, "evaluation": EvaluationReport, "experiment": ExperimentManifest,
+    "tool_run": ToolRun,
+    "experiment_report": ExperimentReport,
+}
+
+
+def schema_for(model: type) -> dict:
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", **model.model_json_schema()}
+
+
+def export_schemas(output: Path) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    for name, model in SCHEMAS.items():
+        write_json(output / f"{name}.schema.json", schema_for(model), overwrite=True)
+

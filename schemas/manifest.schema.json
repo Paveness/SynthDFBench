@@ -1,0 +1,244 @@
+{
+  "$defs": {
+    "ArtifactSet": {
+      "additionalProperties": false,
+      "description": "Paths are relative to a stage directory, or to the case in a manifest.",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "format": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Format",
+          "type": "string"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "primary",
+        "files"
+      ],
+      "title": "ArtifactSet",
+      "type": "object"
+    },
+    "FileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "PipelinePlugins": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginIdentity"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginIdentity"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginIdentity"
+        }
+      },
+      "required": [
+        "generator",
+        "mutator",
+        "image_builder"
+      ],
+      "title": "PipelinePlugins",
+      "type": "object"
+    },
+    "PluginIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "PluginIdentity",
+      "type": "object"
+    },
+    "PluginSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PluginSelection",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 12345,
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "severity": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Severity",
+          "type": "number"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "case_id": {
+      "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "clean": {
+      "$ref": "#/$defs/ArtifactSet"
+    },
+    "config": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "environment": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Environment",
+      "type": "object"
+    },
+    "evidence": {
+      "$ref": "#/$defs/ArtifactSet"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileDigest"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "framework_version": {
+      "title": "Framework Version",
+      "type": "string"
+    },
+    "mutated": {
+      "$ref": "#/$defs/ArtifactSet"
+    },
+    "plugins": {
+      "$ref": "#/$defs/PipelinePlugins"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stage_seeds": {
+      "additionalProperties": {
+        "maximum": 9223372036854775807,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "title": "Stage Seeds",
+      "type": "object"
+    },
+    "status": {
+      "const": "complete",
+      "default": "complete",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "created_at",
+    "framework_version",
+    "config",
+    "plugins",
+    "stage_seeds",
+    "environment",
+    "clean",
+    "mutated",
+    "evidence",
+    "files"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

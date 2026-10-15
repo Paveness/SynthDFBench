@@ -1,0 +1,266 @@
+{
+  "$defs": {
+    "ArtifactSet": {
+      "additionalProperties": false,
+      "description": "Paths are relative to a stage directory, or to the case in a manifest.",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "format": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Format",
+          "type": "string"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "primary",
+        "files"
+      ],
+      "title": "ArtifactSet",
+      "type": "object"
+    },
+    "ExperimentCase": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_path": {
+          "title": "Artifact Path",
+          "type": "string"
+        },
+        "case_id": {
+          "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "case_path": {
+          "title": "Case Path",
+          "type": "string"
+        },
+        "evidence_path": {
+          "title": "Evidence Path",
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "control",
+            "corrupted"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "severity": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Severity",
+          "type": "number"
+        },
+        "tool_status": {
+          "const": "not_run",
+          "default": "not_run",
+          "title": "Tool Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "role",
+        "severity",
+        "case_path",
+        "artifact_path",
+        "evidence_path",
+        "manifest_sha256"
+      ],
+      "title": "ExperimentCase",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "PipelinePlugins": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginIdentity"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginIdentity"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginIdentity"
+        }
+      },
+      "required": [
+        "generator",
+        "mutator",
+        "image_builder"
+      ],
+      "title": "PipelinePlugins",
+      "type": "object"
+    },
+    "PluginIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "PluginIdentity",
+      "type": "object"
+    },
+    "PluginSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PluginSelection",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 12345,
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "severity": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Severity",
+          "type": "number"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "baseline_config": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/ExperimentCase"
+      },
+      "minItems": 2,
+      "title": "Cases",
+      "type": "array"
+    },
+    "clean": {
+      "$ref": "#/$defs/ArtifactSet"
+    },
+    "clean_sha256": {
+      "additionalProperties": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Clean Sha256",
+      "type": "object"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "experiment_id": {
+      "pattern": "^EXP-[A-Z0-9][A-Z0-9_-]{0,39}$",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "framework_version": {
+      "title": "Framework Version",
+      "type": "string"
+    },
+    "ground_truth_content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Ground Truth Content Sha256",
+      "type": "string"
+    },
+    "plugins": {
+      "$ref": "#/$defs/PipelinePlugins"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "const": "generated",
+      "default": "generated",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "created_at",
+    "framework_version",
+    "baseline_config",
+    "plugins",
+    "clean",
+    "clean_sha256",
+    "ground_truth_content_sha256",
+    "cases"
+  ],
+  "title": "ExperimentManifest",
+  "type": "object"
+}
