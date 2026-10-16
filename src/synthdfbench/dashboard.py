@@ -1,4 +1,4 @@
-"""A loopback-only dashboard with scoped, validated experiment creation."""
+"""A local dashboard for experiments, manual tool runs and saved reports."""
 
 from __future__ import annotations
 
@@ -16,11 +16,15 @@ from urllib.parse import parse_qs, urlsplit
 
 from .dashboard_data import DashboardStore
 from .dashboard_creation import CreationConflict, CreationJobs
+from .dashboard_recording import MAX_REQUEST_BYTES, RecordingConflict, RecordingJobs
+from .dashboard_reporting import ReportingConflict, ReportingJobs
 from .errors import SynthDFBenchError
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/creation.js": ("creation.js", "text/javascript; charset=utf-8"),
+          "/recording.js": ("recording.js", "text/javascript; charset=utf-8"),
+          "/reporting.js": ("reporting.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
 
@@ -44,6 +48,8 @@ class DashboardServer(ThreadingHTTPServer):
         self.store, self.folder_opener = store, folder_opener
         self.token = secrets.token_urlsafe(32)
         self.creation = CreationJobs(store)
+        self.recording = RecordingJobs(store)
+        self.reporting = ReportingJobs(store)
         super().__init__(("127.0.0.1", port), DashboardHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.url = f"{self.origin}/#{self.token}"
@@ -51,6 +57,8 @@ class DashboardServer(ThreadingHTTPServer):
     def server_close(self):
         super().server_close()
         self.creation.close()
+        self.recording.close()
+        self.reporting.close()
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -105,6 +113,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 value = self.server.creation.options()
             elif path.path == "/api/creation":
                 value = self.server.creation.latest()
+            elif path.path == "/api/recording-options":
+                value = self.server.recording.options()
+            elif path.path == "/api/recording":
+                value = self.server.recording.latest(args.get("request_id", [None])[0])
+            elif path.path == "/api/report-options":
+                value = self.server.reporting.options(args.get("key", [""])[0])
+            elif path.path == "/api/reporting":
+                value = self.server.reporting.latest(args.get("request_id", [None])[0])
             elif path.path == "/api/experiment":
                 value = self.server.store.load(args.get("key", [""])[0])
             elif path.path == "/api/report":
@@ -123,14 +139,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._trusted(session=True):
             return
-        if self.path not in {"/api/open-folder", "/api/create-experiment"}:
+        if self.path not in {"/api/open-folder", "/api/create-experiment", "/api/record-run", "/api/generate-report"}:
             self._send(404, {"error": "Unknown dashboard action."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 65536 or self.headers.get_content_type() != "application/json":
-                raise ValueError("expected a JSON request no larger than 64 KiB")
+            limit = MAX_REQUEST_BYTES if self.path == "/api/record-run" else 65536
+            if length <= 0 or length > limit or self.headers.get_content_type() != "application/json":
+                raise ValueError(f"expected a JSON request no larger than {limit // 1024} KiB")
+            if self.headers.get("Transfer-Encoding"):
+                raise ValueError("chunked requests are not supported")
             selection = json.loads(self.rfile.read(length))
+            if self.path == "/api/generate-report":
+                self._send(202, self.server.reporting.start(selection))
+                return
+            if self.path == "/api/record-run":
+                self._send(202, self.server.recording.start(selection))
+                return
             if self.path == "/api/create-experiment":
                 self._send(202, self.server.creation.start(selection))
                 return
@@ -142,13 +167,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                                                selection.get("case_id"))
             self.server.folder_opener(folder)
             self._send(200, {"opened": str(folder)})
-        except CreationConflict as error:
+        except (CreationConflict, RecordingConflict, ReportingConflict) as error:
             self._send(409, {"error": str(error)})
         except (OSError, ValueError, SynthDFBenchError) as error:
             self._send(400, {"error": str(error)})
         except Exception:
             logging.getLogger("synthdfbench.dashboard").exception("dashboard action failed")
-            self._send(500, {"error": "The action could not finish. Check generation status before submitting again."})
+            self._send(500, {"error": "The action could not finish. Check the displayed job status before submitting again."})
 
 
 def run_dashboard(project_dir: Path, *, experiments_dir: Path | None = None,

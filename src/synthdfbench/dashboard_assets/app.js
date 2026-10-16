@@ -21,7 +21,11 @@ async function api(path, body) {
     "X-Dashboard-Token": token, ...(body ? {"Content-Type": "application/json"} : {})
   }, ...(body ? {body: JSON.stringify(body)} : {})});
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Unable to load the dashboard.");
+  if (!response.ok) {
+    const error = new Error(data.error || "Unable to load the dashboard.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 function notice(message, error = false) {
@@ -125,7 +129,7 @@ function renderExperiment() {
   const interpretation = panel("What these scores mean", "Keep the test outcome separate from the score.");
   const text = el("div", "panel-body interpretation");
   if (data.report) for (const line of data.report.interpretation) text.append(el("p", "", line));
-  else text.append(el("p", "", "A saved experiment contains test inputs. Record a tool attempt and its export with the CLI to see comparison scores here. A missing or failed run is not assigned a zero score."));
+  else text.append(el("p", "", "A saved experiment contains test inputs. Choose Record tool run in the case inspector to save an observation and optionally evaluate an export. A missing or failed run is not assigned a zero score."));
   interpretation.append(text); left.append(interpretation);
   right.append(caseDetails(rows)); layout.append(left, right); root.append(layout);
   $("content").replaceChildren(root);
@@ -175,9 +179,10 @@ function caseDetails(rows) {
     body.append(add(el("div", "file-block"), el("strong", "", label), el("p", "path", path), button("Open containing folder", () => folder(target, c.case_id))));
   });
   body.append(el("p", "metadata", "Use the input kind recorded for your run. ZIP packages are containers, not disk images."));
+  body.append(button("Record tool run", () => window.openRecordingForm(state.key, c.case_id), "primary"));
   const attempts = rows.filter(row => row.case_id === c.case_id && row.run);
   body.append(el("h3", "", "Recorded attempts"));
-  if (!attempts.length) body.append(el("p", "metadata", state.data.run_error ? "Unavailable while run validation is failing." : "No recorded attempts for these tool conditions. Testing and recording still happen through your external tool and the CLI."));
+  if (!attempts.length) body.append(el("p", "metadata", state.data.run_error ? "Unavailable while run validation is failing." : "No recorded attempts for these tool conditions. Test the input in your external tool, then choose Record tool run."));
   attempts.forEach(row => body.append(attempt(row)));
   pane.append(body); return pane;
 }
@@ -200,12 +205,14 @@ function attempt(row) {
   if (run.notes) meta.append(el("p", "", run.notes));
   meta.append(el("p", "path", row.run_directory));
   if (run.results) meta.append(el("p", "path", `Export: ${run.results.original_name}\nSHA-256: ${run.results.sha256}`));
+  if (run.attachments.length) meta.append(el("p", "", `Supporting files: ${run.attachments.map(file => file.original_name).join(", ")}`));
   if (row.evaluation) meta.append(el("p", "", `Matching policy: ${row.evaluation.matching_policy}`));
   meta.append(el("p", "", "Run observations are manually recorded. File validation checks saved contents; it does not prove which file was selected in an external tool."));
   detail.append(meta); block.append(detail); return block;
 }
 function savedReports() {
   const pane = panel("Saved reports", "Previously generated snapshots of this experiment");
+  pane.querySelector(".panel-head").append(button("Generate report", () => window.openReportForm(state.key), "primary"));
   const reports = state.data.saved_reports;
   if (state.data.saved_reports_error) pane.append(el("div", "panel-body metadata", state.data.saved_reports_error));
   if (!reports.length) pane.append(el("p", "panel-body metadata", "No saved reports found. The live overview above is assembled from recorded runs."));
@@ -222,21 +229,26 @@ function showModal(title, ...nodes) {
   $("modal-title").textContent = title; $("modal-body").replaceChildren(...nodes);
   if (!$("modal").open) $("modal").showModal();
 }
-async function openReport(item) {
-  const key = state.key;
+async function openReport(item, key = state.key) {
   showModal(item.report_id, el("p", "", "Checking the saved report…"));
   try {
     const report = await api(`/api/report?key=${encodeURIComponent(key)}&report=${encodeURIComponent(item.key)}`);
     if (!$("modal").open || $("modal-title").textContent !== item.report_id) return;
     const description = el("p", "", `Saved ${date(report.created_at)}. ${item.status === "current" ? "This snapshot matches the runs in the current overview." : "This is a saved snapshot; its run set differs from the overview or current runs could not be validated."}`);
     const table = el("table"), head = el("tr");
-    ["CASE / RUN", "STATUS", "PRECISION", "RECALL", "F1", "Δ F1"].forEach(h => head.append(el("th", "", h)));
+    ["CASE / RUN", "TOOL / CONDITIONS", "STATUS", "PRECISION", "RECALL", "F1", "Δ F1"].forEach(h => head.append(el("th", "", h)));
     table.append(add(el("thead"), head)); const body = el("tbody");
+    const groups = new Map(report.groups.map(group => [group.group_id, group]));
     report.rows.forEach(row => {
-      const tr = el("tr"), metrics = row.run?.metrics;
-      tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), el("td", "score", score(metrics?.f1)), el("td", "", score(row.f1_change_from_control))); body.append(tr);
+      const tr = el("tr"), metrics = row.run?.metrics, group = groups.get(row.group_id);
+      tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), add(el("td"), el("div", "", `${group.tool.name} ${group.tool.version || "(version unknown)"}`), el("small", "muted", group.group_id)), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), el("td", "score", score(metrics?.f1)), el("td", "", score(row.f1_change_from_control))); body.append(tr);
     }); table.append(body);
-    showModal(report.report_id, description, add(el("div", "table-scroll"), table), ...report.interpretation.map(line => el("p", "muted", line)));
+    const conditions = add(el("details"), el("summary", "", "Tool conditions in this report"));
+    report.groups.forEach(group => {
+      conditions.append(el("p", "", `${group.group_id}: ${group.tool.name} ${group.tool.version || "(version unknown)"} · ${group.input_kind} input`),
+        el("pre", "", group.tool.settings === null ? "Settings not recorded" : JSON.stringify(group.tool.settings, null, 2)));
+    });
+    showModal(report.report_id, description, add(el("div", "table-scroll"), table), conditions, ...report.interpretation.map(line => el("p", "muted", line)));
   } catch (error) { showModal(item.report_id, el("div", "banner error", error.message)); }
 }
 $("help-button").addEventListener("click", () => {
@@ -244,9 +256,9 @@ $("help-button").addEventListener("click", () => {
   [["Create or choose an experiment", "Choose Create experiment to select a recipe, seed and corruption levels. The unchanged control is added automatically. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
    ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. The dashboard does not run those tools for you."],
-   ["Record your observation", "Use record-run in the CLI to capture the tool version, settings, outcome and export. Use evaluate or record-run --evaluate to score a compatible normalized export. Failed, unscored and missing attempts remain distinct."],
-   ["Compare and keep a report", "Refresh to load new records. Select matching tool conditions and inspect each attempt. Use report-experiment in the CLI to save a report; the dashboard can then read it."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
-  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates and inspects experiments using the same core code as the CLI. External tool testing, result evaluation and run recording remain separate steps. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active generation to finish."));
+   ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],
+   ["Compare and keep a report", "Choose Generate report under Saved reports. Include all recorded tools or select one, then save a new snapshot. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
+  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. External tool testing remains manual. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
 });
 $("close-modal").addEventListener("click", () => $("modal").close());
 $("refresh-button").addEventListener("click", refresh);

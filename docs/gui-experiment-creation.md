@@ -127,9 +127,13 @@ Check:
 **Purpose:** confirm generation worked before testing a forensic tool. Zero
 recorded attempts is expected for fresh evidence. It is not an F1 score of zero.
 
-Next, use each case's input in Autopsy, export its results, evaluate and record
-the actual tool attempt with the existing workflow. Refresh the dashboard to see
-those run records and scores.
+Next, use each case's input in Autopsy and export its results. Choose **Record
+tool run** in the case inspector to save the observation and optionally evaluate
+the export. See the [recording walkthrough](gui-tool-run-recording.md). The
+dashboard refreshes after a successful save to show the new attempt and score.
+After recording the intended attempts, choose **Generate report** under **Saved
+reports**. See the [report walkthrough](gui-report-generation.md) for saving and
+reading the combined results without another CLI command.
 
 ## How the implementation fits together
 

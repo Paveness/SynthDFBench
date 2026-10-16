@@ -64,8 +64,12 @@ recorded attempt, open input folders and read saved reports. The GUI discovers
 experiments from their saved metadata; it is not tied to one experiment ID or
 mutator. Keep the terminal open and press Ctrl+C there to stop it.
 
-External tool execution, evaluation, run recording and saving reports continue
-through the existing workflow. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
+After testing a case externally, choose **Record tool run** in the case inspector
+to save the tool details, outcome, export and optional evaluation. See the
+[GUI recording walkthrough](docs/gui-tool-run-recording.md) for each step and its
+purpose. Choose **Generate report** under **Saved reports** to save a combined
+snapshot and read it immediately; see the [GUI report walkthrough](docs/gui-report-generation.md).
+External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
 See the [dashboard walkthrough](docs/dashboard.md) for each step and its purpose,
 custom folder options and an explanation of the code.
@@ -330,6 +334,10 @@ plugin's options. The manifest records effective options, including defaults.
   inspecting recorded runs and reading saved reports using the same core logic.
 - A GUI creation form with registered plugin options, automatic control,
   background generation, input validation and duplicate-submission protection.
+- A GUI tool-run form with local file uploads, tool settings and outcomes,
+  optional registered evaluation, background recording and retry protection.
+- A GUI report form with recorded-tool selection, automatic report IDs,
+  background generation, preserved snapshots and immediate report viewing.
 - Regression tests using unittest and pytest; the dev extra includes pytest.
 - A CI workflow template for Windows/Linux and Python 3.11, 3.12, and 3.13.
 
@@ -374,8 +382,8 @@ The case records Python, SQLite, Pydantic, platform, framework, and plugin versi
    and one tool-output adapter incrementally, keeping the CLI integration test green.
 5. Use the run records and combined report to inspect experiments, then extend to
    multiple seeds after integrating a real artifact profile and output adapter.
-6. Use the local dashboard to create experiments and inspect saved work. Add run
-   recording forms next; consider an API framework when remote or multi-user access is needed.
+6. Use the local dashboard to create experiments, record tool attempts, generate reports and inspect
+   saved work. Consider an API framework when remote or multi-user access is needed.
 
 Read [architecture decisions](docs/architecture.md) for ownership, reproducibility,
 failure behavior, and schema evolution. Runtime documentation:

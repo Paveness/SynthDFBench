@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
   <script src="/creation.js" defer></script>
+  <script src="/recording.js" defer></script>
+  <script src="/reporting.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -20,6 +22,8 @@
   <main>
     <header class="topbar"><div><span class="eyebrow">SYNTHETIC EVIDENCE / BENCHMARKING</span><h1>Experiment overview</h1></div><div class="actions"><button id="help-button" class="secondary">How this works</button><button id="refresh-button" class="secondary">Refresh &amp; verify</button><button id="create-button" class="primary">+ Create experiment</button></div></header>
     <div id="creation-status" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="recording-status" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="reporting-status" class="banner" role="status" aria-live="polite" hidden></div>
     <div id="notice" role="status" aria-live="polite" hidden></div>
     <div id="content" aria-live="polite"><section class="empty"><span class="eyebrow">OPENING YOUR WORKSPACE</span><h2>Loading experiments…</h2></section></div>
     <footer class="main-footer">SynthDFBench <span>Generate evidence. Record observations. Compare with ground truth.</span></footer>
@@ -47,6 +51,70 @@
         <section class="creation-preview"><span class="eyebrow">WHAT WILL BE CREATED</span><p id="creation-summary"></p><small>Saved under</small><p id="creation-destination" class="path"></p><p class="metadata">Only a complete, verified set is published. Generation creates test inputs; Autopsy or other tool testing is a separate step.</p></section>
       </fieldset>
       <div class="form-footer"><p id="create-progress" role="status" aria-live="polite">Review your recipe, then generate the cases.</p><button id="submit-creation" type="submit" class="primary">Generate experiment</button></div>
+    </form>
+  </dialog>
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <div class="dialog-heading"><div><span class="eyebrow">MANUAL TOOL OBSERVATION</span><h2 id="record-title">Record a tool run</h2></div><button id="close-record" class="secondary" type="button">Close</button></div>
+    <p class="muted">Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.</p>
+    <div id="record-error" class="banner error" role="alert" hidden></div>
+    <form id="record-form">
+      <fieldset id="record-fields">
+        <section class="form-section"><h3><span class="step-number">1</span> Select the input you tested</h3>
+          <p id="record-experiment" class="details-id"></p>
+          <div class="form-grid">
+            <div class="form-field"><label for="record-case">Case</label><select id="record-case" required></select><small>Choose the exact control or corrupted case used in the external tool.</small></div>
+            <div class="form-field"><label for="record-input">Input used</label><select id="record-input"><option value="artifact">Artifact file (for example, the SQLite database)</option><option value="evidence">Evidence package</option></select><small>Record what you actually opened, so comparisons use the same input kind.</small></div>
+          </div>
+          <p id="record-input-path" class="path input-preview"></p>
+        </section>
+        <section class="form-section"><h3><span class="step-number">2</span> Describe the tool and outcome</h3>
+          <div class="form-grid">
+            <div class="form-field"><label for="record-tool">Tool name</label><input id="record-tool" placeholder="Autopsy" required maxlength="200"></div>
+            <div class="form-field"><label for="record-version">Tool version <small>optional</small></label><input id="record-version" placeholder="For example, 4.23.1" maxlength="100"><small>Leave blank if it was not recorded. Do not guess.</small></div>
+            <div class="form-field"><label for="record-modules">Ingest modules used <small>optional</small></label><input id="record-modules" placeholder="For example, File Type Identification"><small>Separate module names with commas. Leave blank if unknown or not applicable.</small></div>
+            <div class="form-field"><label for="record-time">When the tool was run <small>optional</small></label><input id="record-time" type="datetime-local" step="1"><small id="record-time-help">Leave blank if the time was not recorded.</small></div>
+            <div class="form-field"><label for="record-outcome">Observed outcome</label><select id="record-outcome"><option value="success">Completed — export available</option><option value="partial">Partial — export available with limitations</option><option value="failed">Failed — no usable export</option></select><small>Completed means the tool produced an export; it does not imply a perfect score.</small></div>
+            <div id="record-reason-field" class="form-field" hidden><label for="record-reason">Error or limitation</label><textarea id="record-reason" rows="3" placeholder="Describe what you observed"></textarea><small>Required for a partial or failed attempt.</small></div>
+          </div>
+          <details><summary>Additional tool settings</summary><div class="form-field"><label for="record-settings">Other settings (JSON object)</label><textarea id="record-settings" rows="3" placeholder='{"export_timezone": "UTC"}' spellcheck="false"></textarea><small>Optional structured settings used for comparison. The ingest-module list above is added automatically when supplied. Blank settings are recorded as unknown.</small></div></details>
+          <div class="form-field"><label for="record-notes">Notes <small>optional</small></label><textarea id="record-notes" rows="2" placeholder="Observations that help explain this attempt"></textarea></div>
+        </section>
+        <section class="form-section"><h3><span class="step-number">3</span> Add the export and choose evaluation</h3>
+          <div id="record-export-fields">
+            <div class="form-field"><label for="record-export">Exported results file</label><input id="record-export" type="file" required><small>Select the original export from the tool. Matching its contents to this case is your observation; the file name alone cannot establish that link.</small></div>
+            <div class="form-field evaluator-choice"><label for="record-evaluator">Evaluate this export</label><select id="record-evaluator"><option value="">Save without a score</option></select><small id="record-evaluator-help"></small></div>
+            <details id="record-options-detail" hidden><summary>Evaluator settings and column mapping</summary><div class="form-field"><label for="record-options">Evaluator options (JSON object)</label><textarea id="record-options" rows="5" spellcheck="false">{}</textarea><small>Use the evaluator’s documented options. These are validated by the registered evaluator.</small><label for="record-options-file">Load an options JSON file <small>optional</small></label><input id="record-options-file" type="file" accept=".json,application/json"></div><details><summary>Available options</summary><pre id="record-options-schema"></pre></details></details>
+          </div>
+          <p id="record-failed-help" class="banner warning" hidden>A failed attempt records the error and any supporting files. No usable export or evaluation score will be assigned.</p>
+          <div class="form-field attachment-field"><label for="record-attachments">Supporting screenshots or logs <small>optional</small></label><input id="record-attachments" type="file" multiple><small>Up to 5 supporting files. All selected files together must be at most 10 MiB. Files stay on this computer.</small></div>
+        </section>
+        <section class="form-section"><h3><span class="step-number">4</span> Save this attempt</h3>
+          <div class="form-field"><label for="record-id">Run ID <small>optional</small></label><input id="record-id" placeholder="Automatic when left blank" maxlength="44" pattern="RUN-[A-Z0-9][A-Z0-9_\-]{0,39}"><small>Use RUN- followed by uppercase letters, numbers, _ or -. Existing attempts are preserved.</small></div>
+          <p class="metadata">The framework checks the case, saves copies of your files and optionally calls the selected evaluator. If evaluation fails, no run is published; correct the settings or choose Save without a score.</p>
+          <p id="record-destination" class="path"></p>
+        </section>
+      </fieldset>
+      <div class="form-footer"><p id="record-progress" role="status" aria-live="polite">Review your observation, then save the attempt.</p><button id="submit-record" type="submit" class="primary">Save tool run</button></div>
+    </form>
+  </dialog>
+  <dialog id="report-dialog" aria-labelledby="report-title">
+    <div class="dialog-heading"><div><span class="eyebrow">SAVE YOUR EXPERIMENT RESULTS</span><h2 id="report-title">Generate a report</h2></div><button id="close-report" class="secondary" type="button">Close</button></div>
+    <p class="metadata">Create a saved snapshot of the recorded attempts for this experiment. Tool versions and settings remain separate, and every selected attempt is retained.</p>
+    <div id="report-error" class="banner error" role="alert" hidden></div>
+    <form id="report-form">
+      <fieldset id="report-fields">
+        <section class="form-section"><h3><span class="step-number">1</span> Choose what to include</h3>
+          <p id="report-experiment" class="details-id"></p>
+          <div class="form-field"><label for="report-tool">Recorded tools</label><select id="report-tool"><option value="">All recorded tools</option></select><small>One tool includes all its recorded versions and settings in separate groups. The overview’s tool-condition filter does not limit this report.</small></div>
+          <p id="report-summary" class="banner"></p>
+          <p class="metadata">Failed, partial and unscored attempts are included. Cases without an attempt are shown as missing. Finish any recording already in progress before generating the snapshot.</p>
+        </section>
+        <section class="form-section"><h3><span class="step-number">2</span> Name the snapshot</h3>
+          <div class="form-field"><label for="new-report-id">Report ID <small>optional</small></label><input id="new-report-id" placeholder="Automatic when left blank" maxlength="47" pattern="REPORT-[A-Z0-9][A-Z0-9_\-]{0,39}"><small>Use REPORT- followed by uppercase letters, numbers, _ or -. Existing reports are preserved; use a new ID for a new snapshot.</small></div>
+        </section>
+        <section class="creation-preview"><span class="eyebrow">WHAT WILL BE SAVED</span><p>report.md · report.csv · report.json · checksums.sha256</p><p id="report-destination" class="path"></p><p class="metadata">Inputs and archived outputs are verified before publication. You can read the completed report here or open its folder.</p></section>
+      </fieldset>
+      <div class="form-footer"><p id="report-progress" role="status" aria-live="polite">Review the selection, then generate the report.</p><button id="submit-report" type="submit" class="primary">Generate report</button></div>
     </form>
   </dialog>
 </body>

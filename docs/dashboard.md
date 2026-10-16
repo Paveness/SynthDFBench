@@ -9,8 +9,11 @@ as long as they use the current version 1.0 contracts and folder layout.
 The dashboard lets you create, browse, validate and inspect experiments and
 saved reports. Choose **Create experiment** to generate matching cases; follow
 the [creation walkthrough](gui-experiment-creation.md) for each field and its purpose.
-External tool testing, CSV evaluation, run recording and saving new reports still
-use the existing workflow. Both GUI and CLI generation use the same framework code.
+Choose **Record tool run** in the case inspector to save observations, upload an
+export and optionally evaluate it; see the [recording walkthrough](gui-tool-run-recording.md).
+Choose **Generate report** under **Saved reports** to save a combined snapshot;
+see the [report walkthrough](gui-report-generation.md). External tool testing
+remains manual. All three GUI forms use the same framework services as the CLI.
 
 ## 1. Start it
 
@@ -23,7 +26,7 @@ python -m synthdfbench dashboard
 **Purpose:** start a small local Python server and open its interface in your
 browser. Keep the terminal running. Press Ctrl+C in that terminal when finished.
 Closing a browser tab alone does not stop the server or cancel generation.
-A normal server shutdown waits for active generation to finish.
+A normal server shutdown waits for active generation, recording and reporting to finish.
 
 If your environment is not activated, use `.venv\Scripts\python.exe` instead
 of `python`. An existing editable installation picks up the new source files.
@@ -134,7 +137,16 @@ Execution outcome and scoring are separate:
 | F1 0.00 | An actual evaluated export produced zero F1. |
 | Validation failed | Saved inputs or records cannot be trusted by the validator; scores are withheld. |
 
-## 6. Read a saved report
+## 6. Generate and read a saved report
+
+After recording the attempts you want included, click **Generate report** under
+**Saved reports**. Include all recorded tools or choose one tool name. Leave the
+report ID blank for an automatic ID, then generate. The saved report opens in the
+reader; its folder contains Markdown, CSV, JSON and checksums.
+
+**Purpose:** keep a verified snapshot of this experiment's recorded results.
+Missing, failed and unscored attempts remain explicit. The form also supports
+incomplete experiments, so finish recording first when you want a final report.
 
 Choose **Read report** under **Saved reports**. The dashboard verifies the saved
 report files before displaying their rows and interpretation. **Matches current
@@ -143,8 +155,8 @@ Otherwise it is labeled as a saved snapshot. Invalid snapshots cannot be opened.
 
 **Purpose:** distinguish a previously saved report from the current overview,
 which may include newer attempts. Reading or refreshing does not save a new
-report or change your original evidence. Use `report-experiment` in the CLI to
-create another report with a fresh ID when needed.
+report or change your original evidence. Generate another report with a fresh ID
+after adding runs. Earlier reports remain available as historical snapshots.
 
 ## What we built and why
 
@@ -168,7 +180,9 @@ dashboard_data.py            discovers experiments and prepares display data
 2. **Local server (`dashboard.py`).** Connects the browser to Python. It binds to
    loopback, restricts requests to a local session and only opens registered
    directories. Its creation endpoint submits a validated recipe to a background
-   worker; it has no editing, deletion or upload endpoints.
+   worker. Its recording endpoint accepts bounded local uploads and delegates to
+   the existing tool-run service. Its reporting endpoint delegates to the existing
+   report service; it has no editing or deletion endpoints.
 3. **Browser assets (`dashboard_assets/`).** HTML defines the screen, CSS controls
    its appearance and JavaScript updates it from real saved data. User-supplied
    names and notes are rendered as text, never executable markup.
@@ -181,11 +195,18 @@ dashboard_data.py            discovers experiments and prepares display data
    registered plugins, validate the recipe and run the existing experiment generator
    in a background thread. Additional tests cover actual generation, duplicate IDs,
    retries, failed plugins and exact seed values.
+7. **Recording (`dashboard_recording.py` and `recording.js`).** Collect observations,
+   accept local exports and supporting files, and call the existing recording and
+   evaluation services in a background thread. Tests cover actual archival and
+   scoring, failures without scores, partial outcomes, retries and scoped outputs.
+8. **Reporting (`dashboard_reporting.py` and `reporting.js`).** Discover recorded
+   tools, collect report choices, and call `generate_experiment_report()` in a
+   background thread. Tests cover actual saved reports, grouping, missing/failed
+   attempts, retries, preserved inputs, custom roots and local HTTP access.
 
 The server uses Python's [HTTP server](https://docs.python.org/3/library/http.server.html)
 and [browser launcher](https://docs.python.org/3/library/webbrowser.html).
 It is a local development interface, not a shared hosted service.
 
-The next GUI increment can add a run-recording form. A new artifact profile or
-tool adapter still needs its own implementation; the dashboard does not provide
+A new artifact profile or tool adapter still needs its own implementation; the dashboard does not provide
 forensic support just by displaying its metadata.
