@@ -48,6 +48,31 @@ class CapturedFile(FileDigest):
         return self
 
 
+class ResultProcessingChange(Contract):
+    line: Annotated[int, Field(strict=True, ge=2)]
+    record_id: str = Field(min_length=1)
+    field: Literal["title"]
+    inserted_quotes: Annotated[int, Field(strict=True, ge=1)]
+    source_byte_offsets: list[Annotated[int, Field(strict=True, ge=0)]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def offsets_match(self) -> Self:
+        if self.inserted_quotes != len(self.source_byte_offsets):
+            raise ValueError("inserted quote count must match recorded source offsets")
+        if len(set(self.source_byte_offsets)) != len(self.source_byte_offsets):
+            raise ValueError("source byte offsets must be unique")
+        return self
+
+
+class ResultProcessing(Contract):
+    profile: Literal["autopsy-sqlite-title-quotes-v1"]
+    profile_version: Literal["1.0.0"]
+    description: NonEmpty
+    source_sha256: Sha256
+    derived: CapturedFile
+    changes: list[ResultProcessingChange] = Field(min_length=1)
+
+
 class CaseReference(Contract):
     case_id: CaseID
     directory: NonEmpty
@@ -62,7 +87,7 @@ class ExperimentReference(Contract):
 
 
 class ToolRun(RunObservation):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     run_id: RunID
     recorded_at: AwareDatetime
     framework_version: str
@@ -73,6 +98,7 @@ class ToolRun(RunObservation):
     input_bundle: ArtifactSet
     input_files: list[FileDigest] = Field(min_length=1)
     results: CapturedFile | None = None
+    result_processing: ResultProcessing | None = None
     evaluation: CapturedFile | None = None
     metrics: Metrics | None = None
     attachments: list[CapturedFile] = Field(default_factory=list)
@@ -82,7 +108,8 @@ class ToolRun(RunObservation):
         if self.performed_at is not None and self.performed_at > self.recorded_at:
             raise ValueError("performed_at cannot be later than recorded_at")
         if self.status == "failed":
-            if self.results is not None or self.evaluation is not None or self.metrics is not None:
+            if (self.results is not None or self.result_processing is not None
+                    or self.evaluation is not None or self.metrics is not None):
                 raise ValueError("failed attempts have no usable results or scores; use attachments for diagnostics")
         elif self.results is None:
             raise ValueError("success and partial attempts require an exported results file")
@@ -93,6 +120,16 @@ class ToolRun(RunObservation):
             raise ValueError("input hashes must cover exactly the selected input bundle")
         if self.results and self.results.path != f"exports/{self.results.original_name}":
             raise ValueError("results must be archived under exports/ with their original name")
+        if self.result_processing:
+            if self.schema_version != "1.1" or self.results is None:
+                raise ValueError("result processing requires a version 1.1 run with a raw export")
+            if self.result_processing.source_sha256 != self.results.sha256:
+                raise ValueError("processing source hash must match the raw export")
+            expected = f"derived/{self.result_processing.derived.original_name}"
+            if self.result_processing.derived.path != expected:
+                raise ValueError("derived results must be archived under derived/")
+        elif self.schema_version == "1.0":
+            pass
         if self.evaluation and self.evaluation.path != "evaluation.json":
             raise ValueError("the archived evaluation must be evaluation.json")
         for index, attachment in enumerate(self.attachments, 1):

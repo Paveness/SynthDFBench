@@ -5,6 +5,7 @@
   const completed = new Set();
   const form = $("record-form"), dialog = $("record-dialog");
   const help = {
+    "sqlite-extraction-csv": "Fixed SQLITE-ACTIVE-ROWS-001 test. Export the complete extraction_records table as UTF-8 CSV. Checks every field, significant spaces and leading-zero IDs; no options needed.",
     "demo-csv": "For our SQLite demo exports: requires record_id and every ground-truth field. Use this for the original BITFLIP experiment.",
     "generic-csv": "Compare a CSV using explicit column mappings, matching fields and timestamp settings. Configure options to match the export.",
     "autopsy-csv": "For a single English web-history CSV table. Configure its identity fields, columns and timestamp formats. This does not launch Autopsy or automatically support every Autopsy export."
@@ -40,7 +41,7 @@
     $("record-export-fields").hidden = failed;
     $("record-failed-help").hidden = !failed;
     $("record-export").required = !failed;
-    for (const id of ["record-export", "record-evaluator", "record-options", "record-options-file"]) $(id).disabled = failed;
+    for (const id of ["record-export", "record-normalization", "record-evaluator", "record-options", "record-options-file"]) $(id).disabled = failed;
     if (!failed) evaluationChoice();
   }
   function objectJSON(text, label) {
@@ -82,7 +83,9 @@
         error: $("record-outcome").value === "success" ? null : $("record-reason").value.trim(), notes: $("record-notes").value.trim()},
       results: result ? await upload(result) : null,
       attachments: await Promise.all(attachments.map(upload)),
-      evaluator: evaluatorName ? {name: evaluatorName, options} : null};
+      evaluator: evaluatorName ? {name: evaluatorName, options} : null,
+      normalization: (!failed && $("record-normalization").checked)
+        ? "autopsy-sqlite-title-quotes-v1" : null};
   }
   function schedule(ms = 1200) {
     clearTimeout(timer);
@@ -192,8 +195,9 @@
       catalog.evaluators.forEach(plugin => {
         const option = el("option", "", `${plugin.name} · ${plugin.version}`); option.value = plugin.name; $("record-evaluator").append(option);
       });
-      // Do not infer the evaluator from the tool name or filename.
-      $("record-evaluator").value = "";
+      // The verified fixed test declares its evaluator. Tool names and filenames
+      // are never used to guess a scoring policy.
+      $("record-evaluator").value = state.data.extraction_test?.evaluator || "";
       $("record-destination").textContent = `${catalog.results_dir} / ${context.experiment.experiment_id} / runs / <run ID>`;
       inputPreview(); outcomeChoice();
     } catch (failure) { error(failure.message); }

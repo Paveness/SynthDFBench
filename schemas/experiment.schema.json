@@ -200,7 +200,7 @@
       "items": {
         "$ref": "#/$defs/ExperimentCase"
       },
-      "minItems": 2,
+      "minItems": 1,
       "title": "Cases",
       "type": "array"
     },
@@ -232,6 +232,15 @@
     "ground_truth_content_sha256": {
       "pattern": "^[0-9a-f]{64}$",
       "title": "Ground Truth Content Sha256",
+      "type": "string"
+    },
+    "mode": {
+      "default": "corruption",
+      "enum": [
+        "corruption",
+        "extraction"
+      ],
+      "title": "Mode",
       "type": "string"
     },
     "plugins": {

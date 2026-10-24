@@ -71,6 +71,13 @@ Use `--input-kind evidence` only if the packaged evidence was the actual input.
 The current builder creates a ZIP, not a disk image. This option records input
 selection; it does not add support for a new input format in Autopsy.
 
+For the fixed SQLite extraction export only, an operator can add
+`--normalize-export autopsy-sqlite-title-quotes-v1`. The selected
+`--results` file remains the archived raw tool output. The recorder creates a
+separately hashed derivative, records every inserted quote, and evaluates that
+derived file. Validation replays the transformation from the raw bytes. This
+option rejects ambiguous input and never consults ground truth to repair values.
+
 If you supply an existing evaluation, the recorder checks its case ID,
 ground-truth hash, export filename and export hash. A mismatch stops recording.
 Do not rename the CSV after evaluating it: the evaluator records its basename.
@@ -92,6 +99,7 @@ results/EXP-BITFLIP-001/
       run.json                       <- tool, settings, outcome and file links
       run.sha256                     <- checksum of run.json
       exports/CONTROL.csv            <- preserved export copy
+      derived/CONTROL.normalized.csv <- explicit derivative, when selected
       evaluation.json                <- preserved evaluation copy
       attachments/                   <- only if attachments were supplied
 ```

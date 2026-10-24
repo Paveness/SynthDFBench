@@ -43,12 +43,14 @@ def parser() -> argparse.ArgumentParser:
     generate.add_argument("--image-builder")
     generate.add_argument("--records", type=int, help="Record count for the selected SQLite generator")
     generate.add_argument("--severity", type=float)
-    experiment = commands.add_parser("experiment", help="Generate a matching control and corrupted cases")
+    experiment = commands.add_parser("experiment", help="Generate a clean extraction case or matching control and corrupted cases")
     experiment.add_argument("--config", type=Path, help="Use the same TOML recipe as generate")
     experiment.add_argument("--output-dir", type=Path, default=Path("experiments"),
                             help="Experiment directory (default: ./experiments; separate from case config)")
     experiment.add_argument("--experiment-id", help="EXP- followed by 1-40 uppercase letters, digits, _ or -")
-    experiment.add_argument("--severities", type=float, nargs="+", required=True,
+    experiment_kind = experiment.add_mutually_exclusive_group(required=True)
+    experiment_kind.add_argument("--clean-only", action="store_true", help="Generate one unchanged extraction case; requires noop")
+    experiment_kind.add_argument("--severities", type=float, nargs="+",
                             help="Unique levels >0 and <=1; control 0 is added automatically")
     experiment.add_argument("--seed", type=int)
     experiment.add_argument("--generator")
@@ -75,6 +77,10 @@ def parser() -> argparse.ArgumentParser:
     record.add_argument("--settings-file", type=Path, help="JSON object of settings actually used")
     record.add_argument("--status", choices=("success", "partial", "failed"), required=True)
     record.add_argument("--results", type=Path, help="Original exported file; required for success/partial")
+    record.add_argument(
+        "--normalize-export", choices=("autopsy-sqlite-title-quotes-v1",),
+        help="Preserve the raw export and create a separately recorded derived CSV for this narrow serialization issue",
+    )
     scoring = record.add_mutually_exclusive_group()
     scoring.add_argument("--evaluation", type=Path, help="Existing evaluation JSON to verify and archive")
     scoring.add_argument("--evaluate", action="store_true", help="Score a normalized CSV while recording")
@@ -144,8 +150,9 @@ def main(argv: list[str] | None = None) -> int:
                          ("seed", "generator", "mutator", "image_builder", "records")}
             settings = load_config(args.config, overrides)
             result = generate_experiment(
-                settings.run, args.output_dir, severities=args.severities,
+                settings.run, args.output_dir, severities=args.severities or [],
                 experiment_id=args.experiment_id,
+                mode="extraction" if args.clean_only else "corruption",
             )
             print(result)
         elif args.command == "validate-experiment":
@@ -175,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.evaluate else None,
                 input_kind=args.input_kind, attachments=args.attachment, output_dir=args.output_dir,
                 run_id=args.run_id, experiment_dir=args.experiment_dir,
+                normalization=args.normalize_export,
             )
             print(result)
         elif args.command == "validate-run":

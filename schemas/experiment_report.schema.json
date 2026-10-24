@@ -248,7 +248,7 @@
           "items": {
             "$ref": "#/$defs/ExperimentCase"
           },
-          "minItems": 2,
+          "minItems": 1,
           "title": "Cases",
           "type": "array"
         },
@@ -280,6 +280,15 @@
         "ground_truth_content_sha256": {
           "pattern": "^[0-9a-f]{64}$",
           "title": "Ground Truth Content Sha256",
+          "type": "string"
+        },
+        "mode": {
+          "default": "corruption",
+          "enum": [
+            "corruption",
+            "extraction"
+          ],
+          "title": "Mode",
           "type": "string"
         },
         "plugins": {
@@ -493,6 +502,18 @@
           "title": "Input Kind",
           "type": "string"
         },
+        "result_processing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Processing"
+        },
         "tool": {
           "$ref": "#/$defs/ToolDetails"
         }
@@ -520,7 +541,8 @@
             "not_scored",
             "tool_metadata_unknown",
             "no_matching_scored_control",
-            "multiple_matching_controls"
+            "multiple_matching_controls",
+            "extraction_only"
           ],
           "title": "Comparison",
           "type": "string"
@@ -637,6 +659,95 @@
         "comparison"
       ],
       "title": "ReportRow",
+      "type": "object"
+    },
+    "ResultProcessing": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ResultProcessingChange"
+          },
+          "minItems": 1,
+          "title": "Changes",
+          "type": "array"
+        },
+        "derived": {
+          "$ref": "#/$defs/CapturedFile"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "profile": {
+          "const": "autopsy-sqlite-title-quotes-v1",
+          "title": "Profile",
+          "type": "string"
+        },
+        "profile_version": {
+          "const": "1.0.0",
+          "title": "Profile Version",
+          "type": "string"
+        },
+        "source_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "profile_version",
+        "description",
+        "source_sha256",
+        "derived",
+        "changes"
+      ],
+      "title": "ResultProcessing",
+      "type": "object"
+    },
+    "ResultProcessingChange": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "title",
+          "title": "Field",
+          "type": "string"
+        },
+        "inserted_quotes": {
+          "minimum": 1,
+          "title": "Inserted Quotes",
+          "type": "integer"
+        },
+        "line": {
+          "minimum": 2,
+          "title": "Line",
+          "type": "integer"
+        },
+        "record_id": {
+          "minLength": 1,
+          "title": "Record Id",
+          "type": "string"
+        },
+        "source_byte_offsets": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Source Byte Offsets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "line",
+        "record_id",
+        "field",
+        "inserted_quotes",
+        "source_byte_offsets"
+      ],
+      "title": "ResultProcessingChange",
       "type": "object"
     },
     "RunConfig": {
@@ -829,6 +940,17 @@
           "title": "Recording Method",
           "type": "string"
         },
+        "result_processing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultProcessing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "results": {
           "anyOf": [
             {
@@ -846,8 +968,11 @@
           "type": "string"
         },
         "schema_version": {
-          "const": "1.0",
-          "default": "1.0",
+          "default": "1.1",
+          "enum": [
+            "1.0",
+            "1.1"
+          ],
           "title": "Schema Version",
           "type": "string"
         },
@@ -936,8 +1061,11 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "1.0",
-      "default": "1.0",
+      "default": "1.1",
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
       "title": "Schema Version",
       "type": "string"
     },

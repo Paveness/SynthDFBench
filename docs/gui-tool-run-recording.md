@@ -55,6 +55,12 @@ than an invented zero. A valid header-only export can legitimately score zero.
 Choose the original export from your external tool. The browser uploads a copy
 to the local dashboard; the selected source file is not edited or moved.
 
+For the documented Autopsy SQLite title-quote issue, you may explicitly select
+**Create derived CSV for Autopsy SQLite title-quote issue**. The raw upload is
+still the recorded tool output. The recorder creates a separately hashed derived
+file, logs every quote insertion and evaluates that file. This option is never
+selected automatically. A derived PASS does not make the raw file valid CSV.
+
 | Selection | Use |
 | --- | --- |
 | Save without a score | Archive the attempt and export for later examination |
@@ -102,6 +108,7 @@ results/<experiment ID>/runs/<run ID>/
   run.json
   run.sha256
   exports/<original file name>       # completed/partial runs
+  derived/<name>.normalized.csv      # only for explicit result processing
   evaluation.json                   # only when evaluation was requested
   attachments/001-<file name>        # only when supplied
 ```
@@ -145,9 +152,11 @@ evaluation.evaluate_case(): existing service, when scoring is requested
 registered evaluator: teammate-owned mapping and scoring rules
 ```
 
-Only the GUI adapter and HTTP request model are new. The saved tool-run schema,
-recording service and evaluation algorithms are unchanged. Autopsy execution is
-still manual. After recording, choose **Generate report** under **Saved reports**;
+The GUI adapter and HTTP request model now include the explicit export-normalization
+choice. ToolRun contract 1.1 and the shared recording service preserve the raw
+export while recording any derived CSV and its processing provenance; the
+evaluation algorithms remain unchanged. Autopsy execution is still manual. After
+recording, choose **Generate report** under **Saved reports**;
 the [report walkthrough](gui-report-generation.md) explains each step. Attaching
 an already generated evaluation JSON remains a CLI workflow in this version.
 

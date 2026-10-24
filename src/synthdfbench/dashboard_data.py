@@ -79,6 +79,15 @@ class DashboardStore:
             # A readable manifest is not enough to trust its scores or open its input files.
             return data
         data["integrity"] = "verified"
+        if (experiment.mode == "extraction"
+                and experiment.plugins.generator.name == "sqlite-extraction-fixture"):
+            from .plugins.sqlite_extraction import test_description, verify_database
+            try:
+                verify_database(safe_file(root, experiment.cases[0].artifact_path))
+            except (OSError, ValueError, SynthDFBenchError) as error:
+                data.update(integrity="invalid", integrity_error=str(error))
+                return data
+            data["extraction_test"] = test_description()
         for case in experiment.cases:
             case_root = safe_file(root, f"{case.case_path}/manifest.json").parent
             manifest = read_model(case_root / "manifest.json", Manifest)

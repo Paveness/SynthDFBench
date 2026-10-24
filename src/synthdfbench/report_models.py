@@ -15,6 +15,7 @@ class ReportGroup(Contract):
     group_id: str
     tool: ToolDetails
     input_kind: Literal["artifact", "evidence"]
+    result_processing: str | None = None
 
 
 class ReportRow(Contract):
@@ -32,6 +33,7 @@ class ReportRow(Contract):
     comparison: Literal[
         "matched_control", "not_recorded", "not_scored", "tool_metadata_unknown",
         "no_matching_scored_control", "multiple_matching_controls",
+        "extraction_only",
     ]
 
     @model_validator(mode="after")
@@ -58,7 +60,7 @@ class ReportRow(Contract):
 
 
 class ExperimentReport(Contract):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str

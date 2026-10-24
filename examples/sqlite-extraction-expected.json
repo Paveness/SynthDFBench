@@ -1,0 +1,135 @@
+{
+  "task_id": "SQLITE-ACTIVE-ROWS-001",
+  "title": "Extract all active SQLite rows",
+  "table": "extraction_records",
+  "record_count": 12,
+  "columns": [
+    "record_id",
+    "url",
+    "title",
+    "visit_count",
+    "visited_at"
+  ],
+  "evaluator": "sqlite-extraction-csv",
+  "purpose": "Export all 12 current rows and preserve every listed value. Row order does not matter.",
+  "scope": "SQLite table viewer and UTF-8 CSV export; no deletion, corruption, browser interpretation, SQL NULL, BLOB or timestamp conversion.",
+  "pass_rule": "12 correct unique records; no missing, extra, duplicate or changed records.",
+  "expected_metrics": {
+    "true_positives": 12,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+  },
+  "records": [
+    {
+      "record_id": "0001",
+      "fields": {
+        "url": "https://example.test/ordinary",
+        "title": "Ordinary title",
+        "visit_count": 1,
+        "visited_at": "2026-01-01T00:00:00Z"
+      }
+    },
+    {
+      "record_id": "0002",
+      "fields": {
+        "url": "https://example.test/comma",
+        "title": "News, weather and travel",
+        "visit_count": 2,
+        "visited_at": "2026-01-02T03:04:05Z"
+      }
+    },
+    {
+      "record_id": "0003",
+      "fields": {
+        "url": "https://example.test/quotes",
+        "title": "He said \"hello\"",
+        "visit_count": 3,
+        "visited_at": "2026-01-03T12:30:00Z"
+      }
+    },
+    {
+      "record_id": "0004",
+      "fields": {
+        "url": "https://example.test/accent",
+        "title": "Café déjà vu",
+        "visit_count": 4,
+        "visited_at": "2026-01-04T23:59:59Z"
+      }
+    },
+    {
+      "record_id": "0005",
+      "fields": {
+        "url": "https://example.test/unicode",
+        "title": "中文 日本語",
+        "visit_count": 5,
+        "visited_at": "2026-01-05T08:00:00Z"
+      }
+    },
+    {
+      "record_id": "0006",
+      "fields": {
+        "url": "https://example.test/empty",
+        "title": "",
+        "visit_count": 0,
+        "visited_at": "2026-01-06T00:00:01Z"
+      }
+    },
+    {
+      "record_id": "0007",
+      "fields": {
+        "url": "https://example.test/spaces",
+        "title": "  Keep these spaces  ",
+        "visit_count": 7,
+        "visited_at": "2026-01-07T09:10:11Z"
+      }
+    },
+    {
+      "record_id": "0008",
+      "fields": {
+        "url": "https://example.test/repeated",
+        "title": "First visit",
+        "visit_count": 1,
+        "visited_at": "2026-01-08T10:00:00Z"
+      }
+    },
+    {
+      "record_id": "0009",
+      "fields": {
+        "url": "https://example.test/repeated",
+        "title": "Later visit",
+        "visit_count": 2,
+        "visited_at": "2026-01-09T10:00:00Z"
+      }
+    },
+    {
+      "record_id": "0010",
+      "fields": {
+        "url": "https://example.test/search?q=a%2Bb&lang=en",
+        "title": "Query & encoding",
+        "visit_count": 10,
+        "visited_at": "2026-01-10T00:00:00Z"
+      }
+    },
+    {
+      "record_id": "0011",
+      "fields": {
+        "url": "https://example.test/large-count",
+        "title": "Large integer",
+        "visit_count": 2147483647,
+        "visited_at": "2026-01-11T00:00:00Z"
+      }
+    },
+    {
+      "record_id": "0012",
+      "fields": {
+        "url": "https://example.test/mixed",
+        "title": "Résumé, \"quoted\" 中文",
+        "visit_count": 12,
+        "visited_at": "2026-01-12T00:00:00Z"
+      }
+    }
+  ]
+}

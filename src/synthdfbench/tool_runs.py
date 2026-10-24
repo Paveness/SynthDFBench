@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -11,15 +12,25 @@ from pydantic import TypeAdapter
 
 from . import __version__
 from .errors import SynthDFBenchError
+from .export_normalization import normalize_export
 from .evaluation import evaluate_case
 from .experiments import validate_experiment
 from .models import EvaluationReport, PluginSelection, relative_path
 from .plugins.registry import Registry
 from .storage import inventory, read_model, safe_file, sha256, staged_directory, write_json
 from .tool_run_models import (
-    CapturedFile, CaseReference, ExperimentReference, RunID, RunObservation, ToolRun,
+    CapturedFile, CaseReference, ExperimentReference, ResultProcessing,
+    ResultProcessingChange, RunID, RunObservation, ToolRun,
 )
 from .validation import validate_case
+
+PROCESSING_QUALIFICATION = (
+    "Raw CSV required quote normalization; metrics apply to the derived CSV values."
+)
+PROCESSING_POLICY_SUFFIX = (
+    " Result input: derived CSV using autopsy-sqlite-title-quotes-v1 1.0.0; "
+    "raw CSV required quote normalization."
+)
 
 
 def new_run_id() -> str:
@@ -72,13 +83,38 @@ def _check_evaluation(report: EvaluationReport, case: CaseReference, results: Ca
         raise SynthDFBenchError("evaluation export name or hash does not match the selected results")
 
 
+def _check_processing_evaluation(report: EvaluationReport, record: ToolRun) -> None:
+    processing = record.result_processing
+    declared = (report.diagnostics or {}).get("result_processing")
+    if processing is None:
+        if declared is not None or report.matching_policy.endswith(PROCESSING_POLICY_SUFFIX):
+            raise SynthDFBenchError("evaluation declares result processing absent from the run")
+        return
+    assert record.results is not None
+    expected = {
+        "profile": processing.profile,
+        "profile_version": processing.profile_version,
+        "raw_name": record.results.original_name,
+        "raw_sha256": record.results.sha256,
+        "derived_name": processing.derived.original_name,
+        "derived_sha256": processing.derived.sha256,
+        "changed_record_ids": [item.record_id for item in processing.changes],
+        "inserted_quotes": sum(item.inserted_quotes for item in processing.changes),
+        "qualification": PROCESSING_QUALIFICATION,
+    }
+    if declared != expected or not report.matching_policy.endswith(PROCESSING_POLICY_SUFFIX):
+        raise SynthDFBenchError(
+            "evaluation result-processing qualification disagrees with the recorded derivation"
+        )
+
+
 def record_tool_run(
     case_dir: Path, observation: RunObservation, *, results_path: Path | None = None,
     evaluation_path: Path | None = None, evaluate: bool = False,
     evaluator: PluginSelection | None = None, input_kind: str = "artifact",
     attachments: list[Path] | None = None, output_dir: Path | None = None,
     run_id: str | None = None, experiment_dir: Path | None = None,
-    registry: Registry | None = None,
+    registry: Registry | None = None, normalization: str | None = None,
 ) -> Path:
     """Record one manual attempt, without launching a tool or modifying evidence.
 
@@ -91,10 +127,12 @@ def record_tool_run(
         raise ValueError("input_kind must be artifact or evidence")
     if evaluation_path is not None and evaluate:
         raise ValueError("choose an existing evaluation or request a new one, not both")
+    if evaluation_path is not None and normalization is not None:
+        raise ValueError("normalization requires a fresh evaluation or an unscored run")
     if evaluator is not None and not evaluate:
         raise ValueError("an evaluator selection requires evaluate=True")
     if observation.status == "failed":
-        if results_path is not None or evaluation_path is not None or evaluate:
+        if results_path is not None or evaluation_path is not None or evaluate or normalization is not None:
             raise ValueError("failed attempts cannot have usable results or evaluation; attach diagnostics instead")
     elif results_path is None:
         raise ValueError("success and partial attempts require results")
@@ -134,12 +172,56 @@ def record_tool_run(
         for item in [results, evaluation, *captured_attachments]:
             if item is not None:
                 _capture(root, item)
-        if evaluate:
+        processing = None
+        evaluation_results = results
+        if normalization is not None:
             assert results is not None
-            report_path = evaluate_case(case_dir, root / results.path, evaluator=evaluator,
+            normalized = normalize_export(normalization, (root / results.path).read_bytes())
+            derived_name = relative_path(f"{Path(results.original_name).stem}.normalized.csv")
+            derived_path = f"derived/{derived_name}"
+            (root / "derived").mkdir()
+            (root / derived_path).write_bytes(normalized.derived)
+            derived = CapturedFile(
+                path=derived_path, original_name=derived_name,
+                source_path=str(destination / derived_path),
+                sha256=hashlib.sha256(normalized.derived).hexdigest(),
+                size_bytes=len(normalized.derived),
+            )
+            processing = ResultProcessing(
+                profile=normalized.profile, profile_version=normalized.profile_version,
+                description=normalized.description, source_sha256=results.sha256,
+                derived=derived,
+                changes=[ResultProcessingChange(
+                    line=change.line, record_id=change.record_id, field=change.field,
+                    inserted_quotes=change.inserted_quotes,
+                    source_byte_offsets=list(change.source_byte_offsets),
+                ) for change in normalized.changes],
+            )
+            evaluation_results = derived
+        if evaluate:
+            assert evaluation_results is not None
+            report_path = evaluate_case(case_dir, root / evaluation_results.path, evaluator=evaluator,
                                         output=root / "evaluation.json", registry=registry)
             report = read_model(report_path, EvaluationReport)
-            _check_evaluation(report, case, results)
+            if processing is not None:
+                diagnostics = dict(report.diagnostics)
+                diagnostics["result_processing"] = {
+                    "profile": processing.profile,
+                    "profile_version": processing.profile_version,
+                    "raw_name": results.original_name,
+                    "raw_sha256": results.sha256,
+                    "derived_name": processing.derived.original_name,
+                    "derived_sha256": processing.derived.sha256,
+                    "changed_record_ids": [item.record_id for item in processing.changes],
+                    "inserted_quotes": sum(item.inserted_quotes for item in processing.changes),
+                    "qualification": PROCESSING_QUALIFICATION,
+                }
+                report = report.model_copy(update={
+                    "matching_policy": report.matching_policy + PROCESSING_POLICY_SUFFIX,
+                    "diagnostics": diagnostics,
+                })
+                write_json(report_path, report, overwrite=True)
+            _check_evaluation(report, case, evaluation_results)
             # This report is created by this recording operation, not copied from a prior file.
             evaluation = CapturedFile(path="evaluation.json", original_name="evaluation.json",
                                       source_path=str(destination / "evaluation.json"),
@@ -149,7 +231,8 @@ def record_tool_run(
             **observation.model_dump(), run_id=run_id, recorded_at=recorded_at,
             framework_version=__version__, case=case, experiment=experiment,
             input_kind=input_kind, input_bundle=bundle, input_files=input_files,
-            results=results, evaluation=evaluation, metrics=metrics, attachments=captured_attachments,
+            results=results, result_processing=processing, evaluation=evaluation,
+            metrics=metrics, attachments=captured_attachments,
         )
         write_json(root / "run.json", record)
         (root / "run.sha256").write_text(f"{sha256(root / 'run.json')}  run.json\n", encoding="utf-8")
@@ -168,7 +251,9 @@ def validate_tool_run(
     record = read_model(record_path, ToolRun)
     if safe_file(root, "run.sha256").read_text(encoding="utf-8") != f"{sha256(record_path)}  run.json\n":
         raise SynthDFBenchError("run.sha256 disagrees with run.json")
-    for item in [record.results, record.evaluation, *record.attachments]:
+    for item in [record.results,
+                 record.result_processing.derived if record.result_processing else None,
+                 record.evaluation, *record.attachments]:
         if item is not None:
             path = safe_file(root, item.path)
             if sha256(path) != item.sha256 or path.stat().st_size != item.size_bytes:
@@ -191,8 +276,26 @@ def validate_tool_run(
             raise SynthDFBenchError("recorded experiment identity or hash does not match")
     if record.evaluation is not None:
         report = read_model(safe_file(root, record.evaluation.path), EvaluationReport)
-        assert record.results is not None
-        _check_evaluation(report, record.case, record.results)
+        expected_results = (record.result_processing.derived
+                            if record.result_processing else record.results)
+        assert expected_results is not None
+        _check_evaluation(report, record.case, expected_results)
+        _check_processing_evaluation(report, record)
         if report.metrics != record.metrics:
             raise SynthDFBenchError("run metrics disagree with evaluation report")
+    if record.result_processing is not None:
+        assert record.results is not None
+        raw = safe_file(root, record.results.path).read_bytes()
+        replay = normalize_export(record.result_processing.profile, raw)
+        derived_path = safe_file(root, record.result_processing.derived.path)
+        replay_changes = [ResultProcessingChange(
+            line=item.line, record_id=item.record_id, field=item.field,
+            inserted_quotes=item.inserted_quotes,
+            source_byte_offsets=list(item.source_byte_offsets),
+        ) for item in replay.changes]
+        if (replay.profile_version != record.result_processing.profile_version
+                or replay.description != record.result_processing.description
+                or replay.derived != derived_path.read_bytes()
+                or replay_changes != record.result_processing.changes):
+            raise SynthDFBenchError("derived export or processing provenance does not replay from the raw export")
     return record

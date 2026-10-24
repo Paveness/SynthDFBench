@@ -30,24 +30,25 @@
   </main>
   <dialog id="modal" aria-labelledby="modal-title"><div class="dialog-heading"><h2 id="modal-title"></h2><button id="close-modal" class="secondary">Close</button></div><div id="modal-body"></div></dialog>
   <dialog id="create-dialog" aria-labelledby="create-title">
-    <div class="dialog-heading"><div><span class="eyebrow">MATCHING CONTROL + CORRUPTED CASES</span><h2 id="create-title">Create an experiment</h2></div><button id="close-create" class="secondary" type="button">Close</button></div>
-    <p class="muted">Choose the starting evidence and the changes to test. Each case uses the same seed and recipe, with one unchanged control added automatically.</p>
+    <div class="dialog-heading"><div><span class="eyebrow">REPRODUCIBLE TEST INPUTS</span><h2 id="create-title">Create an experiment</h2></div><button id="close-create" class="secondary" type="button">Close</button></div>
+    <p class="muted">Choose a clean extraction test or matching control and corrupted cases. Testing the generated input in an external tool is a separate step.</p>
     <div id="create-error" class="banner error" role="alert" hidden></div>
     <form id="creation-form">
       <fieldset id="creation-fields">
+        <div class="form-field"><label for="new-test-kind">Experiment type</label><select id="new-test-kind"><option value="corruption">Control + corrupted variants</option><option value="extraction">SQLite active-row extraction · 12 known rows</option></select><small id="extraction-help" hidden>Fixed test SQLITE-ACTIVE-ROWS-001: one clean database, no corruption. Verify Autopsy's SQLite table export against all 12 declared records. This tests table extraction, not Chrome interpretation or deleted-data recovery.</small></div>
         <section class="form-section"><h3><span class="step-number">1</span> Name &amp; reproducibility</h3>
           <div class="form-grid">
             <div class="form-field"><label for="new-experiment-id">Experiment ID <small>optional</small></label><input id="new-experiment-id" placeholder="EXP-BITFLIP-002" maxlength="44" pattern="EXP-[A-Z0-9][A-Z0-9_\-]{0,39}" autocomplete="off" aria-describedby="id-help"><small id="id-help">Use EXP- followed by uppercase letters, numbers, _ or -. Leave blank for an automatic ID. Existing experiments are preserved.</small></div>
             <div class="form-field"><label for="new-seed">Seed</label><input id="new-seed" inputmode="numeric" pattern="[0-9]{1,19}" required aria-describedby="seed-help"><small id="seed-help">Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.</small></div>
           </div>
         </section>
-        <section class="form-section"><h3><span class="step-number">2</span> Evidence recipe</h3>
+        <fieldset id="recipe-section" class="form-section"><h3><span class="step-number">2</span> Evidence recipe</h3>
           <div id="recipe-fields" class="form-grid"></div>
-        </section>
-        <section class="form-section"><h3><span class="step-number">3</span> Corruption levels</h3>
+        </fieldset>
+        <fieldset id="severity-section" class="form-section"><h3><span class="step-number">3</span> Corruption levels</h3>
           <div class="form-field"><label for="new-severities">Severities</label><input id="new-severities" placeholder="0.1, 0.2, 0.4" required aria-describedby="severities-help"><small id="severities-help">Separate levels with commas. Enter unique values greater than 0 and at most 1. Control severity 0 is added automatically. Up to 20 corrupted variants.</small></div>
           <p id="mutation-help" class="banner warning"></p>
-        </section>
+        </fieldset>
         <section class="creation-preview"><span class="eyebrow">WHAT WILL BE CREATED</span><p id="creation-summary"></p><small>Saved under</small><p id="creation-destination" class="path"></p><p class="metadata">Only a complete, verified set is published. Generation creates test inputs; Autopsy or other tool testing is a separate step.</p></section>
       </fieldset>
       <div class="form-footer"><p id="create-progress" role="status" aria-live="polite">Review your recipe, then generate the cases.</p><button id="submit-creation" type="submit" class="primary">Generate experiment</button></div>
@@ -82,6 +83,7 @@
         <section class="form-section"><h3><span class="step-number">3</span> Add the export and choose evaluation</h3>
           <div id="record-export-fields">
             <div class="form-field"><label for="record-export">Exported results file</label><input id="record-export" type="file" required><small>Select the original export from the tool. Matching its contents to this case is your observation; the file name alone cannot establish that link.</small></div>
+            <div class="form-field"><label class="checkbox"><input id="record-normalization" type="checkbox"> Create derived CSV for Autopsy SQLite title-quote issue</label><small>The raw upload is preserved unchanged. This opt-in profile handles only the documented five-column, single-line export; the score applies to the derived values and ambiguous input is rejected.</small></div>
             <div class="form-field evaluator-choice"><label for="record-evaluator">Evaluate this export</label><select id="record-evaluator"><option value="">Save without a score</option></select><small id="record-evaluator-help"></small></div>
             <details id="record-options-detail" hidden><summary>Evaluator settings and column mapping</summary><div class="form-field"><label for="record-options">Evaluator options (JSON object)</label><textarea id="record-options" rows="5" spellcheck="false">{}</textarea><small>Use the evaluator’s documented options. These are validated by the registered evaluator.</small><label for="record-options-file">Load an options JSON file <small>optional</small></label><input id="record-options-file" type="file" accept=".json,application/json"></div><details><summary>Available options</summary><pre id="record-options-schema"></pre></details></details>
           </div>

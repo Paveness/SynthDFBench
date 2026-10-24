@@ -24,7 +24,16 @@ def experiment_case_id(experiment_id: str, index: int) -> str:
 
 class ExperimentPlan(Contract):
     experiment_id: ExperimentID
-    severities: list[PositiveSeverity] = Field(min_length=1)
+    mode: Literal["corruption", "extraction"] = "corruption"
+    severities: list[PositiveSeverity]
+
+    @model_validator(mode="after")
+    def mode_levels(self) -> Self:
+        if self.mode == "extraction" and self.severities:
+            raise ValueError("extraction experiments contain only an unchanged control")
+        if self.mode == "corruption" and not self.severities:
+            raise ValueError("corruption experiments require at least one positive severity")
+        return self
 
     @field_validator("severities")
     @classmethod
@@ -47,6 +56,7 @@ class ExperimentCase(Contract):
 
 class ExperimentManifest(Contract):
     schema_version: Literal["1.0"] = "1.0"
+    mode: Literal["corruption", "extraction"] = "corruption"
     experiment_id: ExperimentID
     status: Literal["generated"] = "generated"
     created_at: AwareDatetime
@@ -56,10 +66,15 @@ class ExperimentManifest(Contract):
     clean: ArtifactSet
     clean_sha256: dict[RelativePath, Sha256]
     ground_truth_content_sha256: Sha256
-    cases: list[ExperimentCase] = Field(min_length=2)
+    cases: list[ExperimentCase] = Field(min_length=1)
 
     @model_validator(mode="after")
     def matching_case_structure(self) -> Self:
+        if self.mode == "extraction":
+            if len(self.cases) != 1 or self.baseline_config.mutator.name != "noop":
+                raise ValueError("extraction requires one unchanged case and the noop mutator")
+        elif len(self.cases) < 2:
+            raise ValueError("corruption experiments require a control and a variant")
         if self.baseline_config.severity != 0:
             raise ValueError("the experiment baseline must have severity 0")
         if set(self.clean_sha256) != set(self.clean.files):

@@ -5,6 +5,15 @@
   let submission = null, fingerprint = null, shownJob = null, watchedRequest = null, formRevision = 0;
   const optionReaders = {}, selectors = {};
   const form = $("creation-form"), dialog = $("create-dialog");
+  const extraction = () => $("new-test-kind").value === "extraction";
+  function showMode() {
+    for (const id of ["recipe-section", "severity-section"]) {
+      $(id).hidden = extraction(); $(id).disabled = extraction();
+    }
+    $("new-seed").disabled = extraction();
+    $("extraction-help").hidden = !extraction();
+    $("seed-help").textContent = extraction() ? "This fixture always contains the same 12 declared rows. Its seed is recorded but does not change the data." : "Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.";
+  }
   const kinds = {generator: "Artifact generator", mutator: "Corruption method", image_builder: "Evidence package builder"};
   const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle"};
   const help = {
@@ -30,7 +39,8 @@
   }
   function preview() {
     if (!catalog) return;
-    try { const values = levels(); $("creation-summary").textContent = `${values.length + 1} cases: 1 unchanged control + ${values.length} corrupted variant${values.length === 1 ? "" : "s"} at ${values.join(", ")}.`; }
+    showMode();
+    try { const values = extraction() ? [] : levels(); $("creation-summary").textContent = extraction() ? "1 clean extraction case: extraction.sqlite, table extraction_records, 12 known rows. Expected: TP 12, FP 0, FN 0 and F1 1.00 if every value is exported correctly." : `${values.length + 1} cases: 1 unchanged control + ${values.length} corrupted variant${values.length === 1 ? "" : "s"} at ${values.join(", ")}.`; }
     catch (err) { $("creation-summary").textContent = err.message; }
     $("creation-destination").textContent = `${catalog.experiments_dir} / ${$("new-experiment-id").value.trim() || "<automatic experiment ID>"}`;
     $("mutation-help").textContent = help[selectors.mutator.value] || "Severity follows this plugin’s definition. It must support an unchanged control at severity 0; compatible inputs are checked by the generator.";
@@ -166,11 +176,12 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); if (pending) return; error(""); watchedRequest = null;
     try {
-      const seed = $("new-seed").value.trim();
+      const seed = extraction() ? "12345" : $("new-seed").value.trim();
       if (!/^\d{1,19}$/.test(seed) || BigInt(seed) > BigInt(catalog.max_seed)) throw new Error(`Seed must be a whole number between 0 and ${catalog.max_seed}.`);
       const id = $("new-experiment-id").value.trim();
-      const payload = {experiment_id: id || null, seed, severities: levels()};
-      Object.keys(kinds).forEach(kind => { payload[kind] = {name: selectors[kind].value, options: optionReaders[kind]()}; });
+      const payload = {experiment_id: id || null, seed, mode: extraction() ? "extraction" : "corruption", severities: extraction() ? [] : levels()};
+      if (extraction()) Object.assign(payload, {generator: {name: "sqlite-extraction-fixture"}, mutator: {name: "noop"}, image_builder: {name: "zip-bundle"}});
+      else Object.keys(kinds).forEach(kind => { payload[kind] = {name: selectors[kind].value, options: optionReaders[kind]()}; });
       const signature = JSON.stringify(payload);
       if (!submission || fingerprint !== signature) { submission = crypto.randomUUID(); fingerprint = signature; }
       watchedRequest = submission;
@@ -184,6 +195,7 @@
     }
   });
   $("close-create").addEventListener("click", () => dialog.close());
+  $("new-test-kind").addEventListener("change", preview);
   $("create-button").addEventListener("click", openForm);
   $("refresh-button").addEventListener("click", poll);
   poll(); // Resume observing a running job after a page reload.

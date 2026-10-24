@@ -202,6 +202,95 @@
       "title": "Metrics",
       "type": "object"
     },
+    "ResultProcessing": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ResultProcessingChange"
+          },
+          "minItems": 1,
+          "title": "Changes",
+          "type": "array"
+        },
+        "derived": {
+          "$ref": "#/$defs/CapturedFile"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "profile": {
+          "const": "autopsy-sqlite-title-quotes-v1",
+          "title": "Profile",
+          "type": "string"
+        },
+        "profile_version": {
+          "const": "1.0.0",
+          "title": "Profile Version",
+          "type": "string"
+        },
+        "source_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "profile_version",
+        "description",
+        "source_sha256",
+        "derived",
+        "changes"
+      ],
+      "title": "ResultProcessing",
+      "type": "object"
+    },
+    "ResultProcessingChange": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "title",
+          "title": "Field",
+          "type": "string"
+        },
+        "inserted_quotes": {
+          "minimum": 1,
+          "title": "Inserted Quotes",
+          "type": "integer"
+        },
+        "line": {
+          "minimum": 2,
+          "title": "Line",
+          "type": "integer"
+        },
+        "record_id": {
+          "minLength": 1,
+          "title": "Record Id",
+          "type": "string"
+        },
+        "source_byte_offsets": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Source Byte Offsets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "line",
+        "record_id",
+        "field",
+        "inserted_quotes",
+        "source_byte_offsets"
+      ],
+      "title": "ResultProcessingChange",
+      "type": "object"
+    },
     "ToolDetails": {
       "additionalProperties": false,
       "properties": {
@@ -357,6 +446,17 @@
       "title": "Recording Method",
       "type": "string"
     },
+    "result_processing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResultProcessing"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "results": {
       "anyOf": [
         {
@@ -374,8 +474,11 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "1.0",
-      "default": "1.0",
+      "default": "1.1",
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
       "title": "Schema Version",
       "type": "string"
     },

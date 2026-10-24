@@ -70,16 +70,18 @@ def _check_matching(
 def generate_experiment(
     run: RunConfig, output_dir: Path, *, severities: list[float],
     experiment_id: str | None = None, registry: Registry | None = None,
+    mode: str = "corruption",
 ) -> Path:
-    """Generate one control plus sorted variants, publishing only a matching set.
+    """Generate a clean extraction case or a control with sorted damaged variants.
 
     Each case reuses generate_case. Matching is verified from actual bytes and
     ground truth, rather than assumed from a common seed. The selected mutator
-    must support a byte-preserving zero-severity control.
+    must support a byte-preserving zero-severity control. Extraction mode requires
+    noop and no severity levels; corruption mode requires at least one level.
     """
     plan = ExperimentPlan(
         experiment_id=experiment_id if experiment_id is not None else new_experiment_id(),
-        severities=severities,
+        severities=severities, mode=mode,
     )
     registry = registry or default_registry()
     normalized = run.model_dump()
@@ -88,7 +90,9 @@ def generate_experiment(
         normalized[kind] = {"name": plugin.name, "options": options.model_dump(mode="json")}
     normalized["severity"] = 0.0
     baseline_config = RunConfig.model_validate(normalized)
-    if baseline_config.mutator.name == "noop":
+    if plan.mode == "extraction" and baseline_config.mutator.name != "noop":
+        raise SynthDFBenchError("extraction experiments require the noop mutator")
+    if plan.mode == "corruption" and baseline_config.mutator.name == "noop":
         raise SynthDFBenchError("choose a corruption mutator; noop cannot generate corrupted cases")
 
     levels = [0.0, *plan.severities]
@@ -124,6 +128,7 @@ def generate_experiment(
                     ))
                 assert baseline is not None
                 report = ExperimentManifest(
+                    mode=plan.mode,
                     experiment_id=plan.experiment_id, created_at=datetime.now(timezone.utc),
                     framework_version=__version__, baseline_config=baseline.config,
                     plugins=baseline.plugins, clean=baseline.clean, clean_sha256=clean_hashes,

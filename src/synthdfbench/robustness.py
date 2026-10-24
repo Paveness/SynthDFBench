@@ -22,6 +22,7 @@ from .models import Contract, JsonValue, Metrics, Severity, Sha256
 from .report_models import ExperimentReport, ReportGroup, ReportID, ReportRow
 from .reports import collect_experiment_report
 from .storage import sha256, staged_directory, write_json
+from .tool_runs import PROCESSING_QUALIFICATION
 
 
 def _canonical(value) -> str:
@@ -78,7 +79,7 @@ class RobustnessSummary(Contract):
 
 
 class RobustnessReport(Contract):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str
@@ -97,8 +98,10 @@ def _conditions(source: ExperimentReport, group: ReportGroup, row: ReportRow) ->
                "options": getattr(config, kind).options}
         for kind in ("generator", "mutator")
     }
+    conditions["experiment_mode"] = source.experiment.mode
     conditions["tool"] = {**group.tool.model_dump(mode="json"), "name": group.tool.name.casefold()}
     conditions["input_kind"] = group.input_kind
+    conditions["result_processing"] = group.result_processing
     if group.input_kind == "evidence":
         conditions["image_builder"] = {
             **plugins.image_builder.model_dump(mode="json"), "options": config.image_builder.options}
@@ -182,18 +185,47 @@ def _score(value) -> str:
     return "N/A" if value is None else f"{value:.3f}"
 
 
+def _processing_fields(processing: str | None) -> dict[str, str | None]:
+    """Expose score-input provenance without changing the grouping conditions."""
+    if processing is None:
+        return {
+            "result_values": "Raw export",
+            "result_processing": None,
+            "result_processing_profile": None,
+            "result_processing_version": None,
+            "processing_qualification": None,
+        }
+    profile, separator, version = processing.rpartition(" ")
+    if not separator:
+        profile, version = processing, None
+    return {
+        "result_values": "Derived CSV",
+        "result_processing": processing,
+        "result_processing_profile": profile,
+        "result_processing_version": version,
+        "processing_qualification": PROCESSING_QUALIFICATION,
+    }
+
+
+def _processing_label(processing: str | None) -> str:
+    if processing is None:
+        return "Raw export"
+    return f"Derived CSV — {processing}; raw export required quote normalization"
+
+
 def render_robustness_markdown(report: RobustnessReport) -> str:
     lines = ["# Robustness report", "", f"Report: {report.report_id}", "",
              f"Created (UTC): {report.created_at.isoformat()}", "",
              f"Verified experiments: {len(report.sources)}. All selected recorded attempts are retained.", "",
              "## Tool comparison and severity profile", "",
              "Rows are comparable only when the displayed condition groups agree. Tool comparisons are descriptive; different datasets or evaluators do not establish a ranking.", "",
-             "| Group | Tool | Severity | Seeds | Scored / recorded | Missing | Unscored | Partial | Failed | Micro P | Micro R | Micro F1 | Macro F1 | Mean recall drop | Mean F1 drop |",
-             "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Group | Tool | Result values | Severity | Seeds | Scored / recorded | Missing | Unscored | Partial | Failed | Micro P | Micro R | Micro F1 | Macro F1 | Mean recall drop | Mean F1 drop |",
+             "|---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for summary in report.summaries:
         metrics = summary.micro
         tool = summary.conditions["tool"]
         values = [summary.group_id, f"{tool['name']} {tool['version'] or '(version unknown)'}",
+                  _processing_label(summary.conditions.get("result_processing")),
                   f"{summary.severity:.3f}", ", ".join(map(str, summary.seeds)),
                   f"{summary.scored_attempts} / {summary.recorded_attempts}",
                   summary.missing_case_groups, summary.unscored_attempts,
@@ -243,6 +275,9 @@ def _csv_rows(report: RobustnessReport) -> list[dict]:
             "recall_drop_from_control", "f1_drop_from_control"})
         for key in ("conditions", "experiment_ids", "seeds", "comparison_counts"):
             data[key] = _canonical(data[key])
+        data.update(_processing_fields(summary.conditions.get("result_processing")))
+        evaluator = summary.conditions.get("evaluator")
+        data["matching_policy"] = evaluator.get("matching_policy") if evaluator else None
         for name in Metrics.model_fields:
             data[f"micro_{name}"] = getattr(summary.micro, name) if summary.micro else None
         for name in ("f1_distribution", "recall_drop_from_control", "f1_drop_from_control"):
@@ -258,19 +293,28 @@ def _attempt_rows(report: RobustnessReport) -> list[dict]:
     for source in report.sources:
         groups = {group.group_id: group for group in source.groups}
         for row in source.rows:
-            conditions = _conditions(source, groups[row.group_id], row)
+            group = groups[row.group_id]
+            conditions = _conditions(source, group, row)
+            run = row.run
+            processing = run.result_processing if run else None
             values = {"experiment_id": source.experiment.experiment_id,
                       "seed": source.experiment.baseline_config.seed,
                       "conditions_sha256": _digest(conditions), "case_id": row.case_id,
                       "role": row.role, "severity": row.severity,
-                      "tool": groups[row.group_id].tool.name,
-                      "run_id": row.run.run_id if row.run else None,
+                      "tool": group.tool.name,
+                      "run_id": run.run_id if run else None,
                       "status": row.status, "comparison": row.comparison,
                       "control_run_id": row.control_run_id,
                       "f1_change_from_control": row.f1_change_from_control,
                       "run_directory": row.run_directory, "run_sha256": row.run_sha256,
-                      "error": row.run.error if row.run else None,
-                      "notes": row.run.notes if row.run else None}
+                      "error": run.error if run else None,
+                      "notes": run.notes if run else None,
+                      **_processing_fields(group.result_processing),
+                      "raw_export": run.results.original_name if run and run.results else None,
+                      "raw_export_sha256": run.results.sha256 if run and run.results else None,
+                      "derived_export": processing.derived.original_name if processing else None,
+                      "derived_export_sha256": processing.derived.sha256 if processing else None,
+                      "matching_policy": row.evaluation.matching_policy if row.evaluation else None}
             values.update({name: getattr(row.evaluation.metrics, name) if row.evaluation else None
                            for name in Metrics.model_fields})
             rows.append(values)

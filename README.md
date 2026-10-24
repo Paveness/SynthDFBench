@@ -3,7 +3,7 @@
 A Python CLI framework for generating synthetic forensic artifacts, applying
 controlled mutations, recording forensic-tool attempts and comparing their results.
 It currently includes SQLite demo cases, matching control/corrupted experiments,
-CSV evaluation, manual tool-run records, combined experiment reports and a local
+CSV evaluation, a defined clean SQLite extraction test, manual tool-run records, combined experiment reports and a local
 browser dashboard.
 
 The project is at the integration MVP stage. Its demo schema and mutations support
@@ -71,10 +71,29 @@ purpose. Choose **Generate report** under **Saved reports** to save a combined
 snapshot and read it immediately; see the [GUI report walkthrough](docs/gui-report-generation.md).
 External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
+
+The recording form also has an explicit, narrow derivative option for the
+documented Autopsy SQLite title-quote CSV issue. It preserves the raw export,
+records the transformation and evaluates only the separately hashed derived
+values. Reports visibly retain that qualification.
 See the [dashboard walkthrough](docs/dashboard.md) for each step and its purpose,
 custom folder options and an explanation of the code.
 
 ### Complete the demo
+
+For a defined external extraction test, choose **Create experiment → SQLite
+active-row extraction · 12 known rows**. This creates one intact database with
+predeclared answers and an exact evaluator. Follow the
+[SQLite extraction test walkthrough](docs/sqlite-extraction-test.md) to test it in
+Autopsy, record the raw export and save a report. Expected results are TP12,
+FP0, FN0 and F1=1; these become observed results only after the external test.
+The fixture is a fixed table-viewer/CSV test, not Chrome history or deleted-data recovery.
+
+CLI equivalent (use a new ID if it already exists):
+
+~~~cmd
+python -m synthdfbench experiment --config examples/sqlite-extraction.toml --clean-only --experiment-id EXP-SQLITE-EXTRACT-001
+~~~
 
 ~~~cmd
 .venv\Scripts\python.exe examples/export_demo_results.py cases/CASE-FIRST --output demo-results.csv

@@ -6,7 +6,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from threading import Lock
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, ValidationError
@@ -27,13 +27,14 @@ class CreationConflict(SynthDFBenchError):
 class CreationRequest(Contract):
     # HTTP-only input contract, not a new saved experiment schema.
     request_id: UUID
+    mode: Literal["corruption", "extraction"] = "corruption"
     experiment_id: ExperimentID | None = None
     # Text preserves all 63-bit seeds when submitted by a JavaScript browser.
     seed: Annotated[str, Field(pattern=r"^[0-9]{1,19}$")] = "12345"
     generator: PluginSelection
     mutator: PluginSelection
     image_builder: PluginSelection
-    severities: list[PositiveSeverity] = Field(min_length=1, max_length=20)
+    severities: list[PositiveSeverity] = Field(max_length=20)
 
 
 def validation_message(error: ValidationError) -> str:
@@ -71,7 +72,7 @@ class CreationJobs:
         try:
             request = CreationRequest.model_validate(payload)
             plan = ExperimentPlan(experiment_id=request.experiment_id or new_experiment_id(),
-                                  severities=request.severities)
+                                  severities=request.severities, mode=request.mode)
             run = RunConfig(seed=int(request.seed), generator=request.generator,
                             mutator=request.mutator, image_builder=request.image_builder)
             normalized = run.model_dump()
@@ -81,7 +82,9 @@ class CreationJobs:
             run = RunConfig.model_validate(normalized)
         except ValidationError as error:
             raise ValueError(validation_message(error)) from error
-        if run.mutator.name == "noop":
+        if request.mode == "extraction" and run.mutator.name != "noop":
+            raise ValueError("Clean extraction requires the noop mutator.")
+        if request.mode == "corruption" and run.mutator.name == "noop":
             raise ValueError("Choose a corruption method. The unchanged control is added automatically.")
         key = str(request.request_id)
         with self._lock:
@@ -112,9 +115,11 @@ class CreationJobs:
     def _generate(self, key: str, run: RunConfig, plan: ExperimentPlan) -> None:
         try:
             destination = self.generate(run, self.store.experiments_dir, severities=plan.severities,
-                                        experiment_id=plan.experiment_id, registry=self.registry)
+                                        experiment_id=plan.experiment_id, registry=self.registry, mode=plan.mode)
             result = {"status": "succeeded", "key": destination.name,
-                      "message": "Matching cases generated and verified. External tool tests have not been run."}
+                      "message": ("Clean extraction case generated and verified. External tool tests have not been run."
+                                  if plan.mode == "extraction" else
+                                  "Matching cases generated and verified. External tool tests have not been run.")}
         except Exception as error:
             logging.getLogger("synthdfbench.dashboard").exception("experiment creation failed")
             result = {"status": "failed", "key": None, "message": str(error)}

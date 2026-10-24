@@ -22,6 +22,12 @@ def evaluate_case(
         "evaluator", evaluator or PluginSelection(name="demo-csv")
     )
     manifest = validate_case(case_dir)
+    if plugin.name == "sqlite-extraction-csv":
+        from .plugins.sqlite_extraction import GENERATOR, verify_database
+        if (manifest.plugins.generator.name != GENERATOR or manifest.config.severity != 0
+                or manifest.plugins.mutator.name != "noop"):
+            raise SynthDFBenchError("The fixed extraction test requires its clean fixture and noop at severity zero")
+        verify_database(case_dir / manifest.mutated.primary)
     truth_path = case_dir / "ground_truth.json"
     truth = read_model(truth_path, GroundTruth)
     original_hash = sha256(results_path)

@@ -1,0 +1,10 @@
+# Fixed test SQLITE-ACTIVE-ROWS-001. The seed does not vary its declared answers.
+[run]
+seed = 12345
+severity = 0.0
+[run.generator]
+name = "sqlite-extraction-fixture"
+[run.mutator]
+name = "noop"
+[run.image_builder]
+name = "zip-bundle"

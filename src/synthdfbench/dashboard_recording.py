@@ -67,11 +67,12 @@ class RecordingRequest(Contract):
     results: BrowserFile | None = None
     attachments: list[BrowserFile] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     evaluator: PluginSelection | None = None
+    normalization: Literal["autopsy-sqlite-title-quotes-v1"] | None = None
 
     @model_validator(mode="after")
     def valid_outcome(self):
         if self.observation.status == "failed":
-            if self.results is not None or self.evaluator is not None:
+            if self.results is not None or self.evaluator is not None or self.normalization is not None:
                 raise ValueError("failed attempts have no usable export or score; attach diagnostics instead")
         elif self.results is None:
             raise ValueError("completed and partial attempts require an exported results file")
@@ -94,6 +95,11 @@ class RecordingJobs:
 
     def options(self) -> dict:
         return {"evaluators": self.registry.describe()["evaluator"],
+                "normalizations": [{
+                    "name": "autopsy-sqlite-title-quotes-v1",
+                    "version": "1.0.0",
+                    "description": "Create a derived five-column CSV by escaping isolated title quotes; preserve the raw upload.",
+                }],
                 "results_dir": str(self.store.results_dir), "max_upload_bytes": MAX_UPLOAD_BYTES,
                 "max_attachments": MAX_ATTACHMENTS}
 
@@ -185,7 +191,8 @@ class RecordingJobs:
                 destination = self.record(
                     case_dir, observation, results_path=result_path, attachments=attachments,
                     evaluate=evaluator is not None, evaluator=evaluator, input_kind=request.input_kind,
-                    output_dir=output, run_id=run_id, experiment_dir=root, registry=self.registry)
+                    output_dir=output, run_id=run_id, experiment_dir=root, registry=self.registry,
+                    normalization=request.normalization)
             result = {"status": "succeeded", "directory": str(destination),
                       "message": f"Saved {run_id}. " + ("The export was evaluated with the selected evaluator."
                                   if evaluator else "No evaluation score was assigned.")}

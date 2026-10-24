@@ -61,7 +61,7 @@ async function refresh() {
     if (!catalog.experiments.some(item => item.key === state.key)) state.key = catalog.experiments[0]?.key || null;
     renderNavigation();
     if (state.key) await selectExperiment(state.key);
-    else $("content").replaceChildren(empty("No experiments yet", `Choose Create experiment to generate your first matching control and corrupted cases. Looking in: ${catalog.experiments_dir}`));
+    else $("content").replaceChildren(empty("No experiments yet", `Choose Create experiment for a clean extraction test or matching control and corrupted cases. Looking in: ${catalog.experiments_dir}`));
   } catch (error) {
     if (revision === state.revision) $("content").replaceChildren(empty("Workspace unavailable", error.message));
   } finally { $("refresh-button").disabled = false; }
@@ -100,6 +100,7 @@ async function folder(target, caseId) {
 }
 function renderExperiment() {
   const data = state.data, experiment = data.experiment, rows = currentRows();
+  const cleanOnly = experiment.mode === "extraction";
   const root = el("div");
   const info = add(el("div"), el("span", "eyebrow", "SAVED EXPERIMENT"), el("h2", "", experiment.experiment_id));
   const tags = el("div", "tags"), config = experiment.baseline_config;
@@ -107,7 +108,7 @@ function renderExperiment() {
   info.append(tags);
   root.append(add(el("section", "heading"), info, button("Open experiment folder", () => folder("experiment"))));
   const workflow = el("div", "workflow");
-  [["Generate", "Create matching control and variants"], ["Verify", "Check saved evidence and records"], ["Test externally", "Use Autopsy or another tool"], ["Compare", "Review exports against ground truth"]].forEach(([name, description], i) => {
+  [["Generate", cleanOnly ? "Create unchanged extraction evidence" : "Create matching control and variants"], ["Verify", "Check saved evidence and records"], ["Test externally", "Use Autopsy or another tool"], ["Compare", "Review exports against ground truth"]].forEach(([name, description], i) => {
     workflow.append(add(el("div", "step"), add(el("b"), el("span", "number", `0${i + 1}`), document.createTextNode(name)), document.createTextNode(description)));
   });
   root.append(workflow);
@@ -116,11 +117,20 @@ function renderExperiment() {
     $("content").replaceChildren(root); return;
   }
   root.append(el("div", "banner", `Evidence verified · ${data.cases.length} cases share the expected clean inputs and ground truth. Checked ${date(data.checked_at)}.`));
+  if (data.extraction_test) {
+    const task = data.extraction_test, taskPanel = panel(task.task_id, "Clean active-row extraction test");
+    taskPanel.append(add(el("div", "panel-body"), el("p", "", task.purpose),
+      el("p", "metadata", `Table: ${task.table}. Columns: ${task.columns.join(", ")}.`),
+      el("p", "", "Expected for a complete correct export: TP 12, FP 0, FN 0, precision/recall/F1 1.00. These are expected values, not an observed result."),
+      el("p", "metadata", "Select the SQLite file in Autopsy, open Application, choose extraction_records, then export that whole table. Return here to Record tool run with sqlite-extraction-csv."),
+      el("p", "metadata", task.scope)));
+    root.append(taskPanel);
+  }
   if (data.run_error) root.append(el("div", "banner error", `Run validation failed. Scores are withheld; this is not a zero score. ${data.run_error}`));
   const runs = rows.filter(row => row.run), scored = runs.filter(row => row.run.metrics !== null);
   const missing = data.cases.filter(c => !runs.some(row => row.case_id === c.case_id)).length;
   const stats = el("div", "stats");
-  [["GENERATED CASES", data.cases.length, "Matching control + variants"], ["RECORDED ATTEMPTS", data.run_error ? "—" : runs.length, "For the selected tool conditions"], ["SCORED ATTEMPTS", data.run_error ? "—" : scored.length, "Exports compared with ground truth"], ["CASES WITHOUT RUNS", data.run_error ? "—" : missing, "For the selected tool conditions"]].forEach(([label, value, sub]) => {
+  [["GENERATED CASES", data.cases.length, cleanOnly ? "One unchanged extraction case" : "Matching control + variants"], ["RECORDED ATTEMPTS", data.run_error ? "—" : runs.length, "For the selected tool conditions"], ["SCORED ATTEMPTS", data.run_error ? "—" : scored.length, "Exports compared with ground truth"], ["CASES WITHOUT RUNS", data.run_error ? "—" : missing, "For the selected tool conditions"]].forEach(([label, value, sub]) => {
     stats.append(add(el("div", "stat"), el("span", "stat-label", label), el("b", "stat-value", value), el("small", "", sub)));
   });
   root.append(stats);
@@ -140,7 +150,7 @@ function caseTable(rows) {
   if (groups.length) {
     const filter = el("select"); filter.id = "conditions";
     const all = el("option", "", "All tool conditions"); all.value = "all"; filter.append(all);
-    groups.forEach(g => { const option = el("option", "", `${g.tool.name} ${g.tool.version || "(version unknown)"} · ${g.input_kind} · ${g.group_id}`); option.value = g.group_id; filter.append(option); });
+    groups.forEach(g => { const option = el("option", "", `${g.tool.name} ${g.tool.version || "(version unknown)"} · ${g.input_kind} · ${g.result_processing ? "Derived CSV · " + g.result_processing : "Raw export"} · ${g.group_id}`); option.value = g.group_id; filter.append(option); });
     filter.value = state.group;
     filter.addEventListener("change", () => { state.group = filter.value; renderExperiment(); });
     const label = el("label", "", "Tool conditions"); label.htmlFor = filter.id;
@@ -160,6 +170,7 @@ function caseTable(rows) {
     if (matching.length === 1 && matching[0].run.metrics) {
       const value = matching[0].run.metrics.f1, bar = el("progress"); bar.max = 1; bar.value = value; bar.setAttribute("aria-label", `F1 ${score(value)}`);
       td.append(add(el("div", "score-line"), el("span", "score", score(value)), bar));
+      if (matching[0].run.result_processing) td.append(el("small", "muted", "Derived CSV"));
     } else td.append(el("span", "metadata", matching.length > 1 ? "View attempts" : "—"));
     tr.append(td); body.append(tr);
   });
@@ -187,15 +198,24 @@ function caseDetails(rows) {
   pane.append(body); return pane;
 }
 function fact(name, value) { return add(el("div", "fact"), el("small", "", name), el("span", "", value)); }
+function taskOutcome(evaluation) {
+  const test = evaluation?.diagnostics?.extraction_test;
+  return test ? `${test.task_id}: ${test.outcome.toUpperCase()}` : "";
+}
 function attempt(row) {
   const run = row.run, block = el("article", "attempt");
   block.append(add(el("div", "attempt-title"), el("h4", "", run.run_id), badge(readable(run.status), run.status === "success" ? "good" : run.status === "failed" ? "bad" : "warn")));
   block.append(el("p", "metadata", `${run.tool.name} ${run.tool.version || "· version not recorded"} · ${run.input_kind} input`));
+  if (run.result_processing) block.append(el("div", "banner warning",
+    "Derived CSV score — raw export required quote normalization."));
+  if (taskOutcome(row.evaluation)) block.append(el("div", row.evaluation.diagnostics.extraction_test.outcome === "pass" ? "banner" : "banner error",
+    `${run.result_processing ? "Derived CSV values — " : ""}${taskOutcome(row.evaluation)}`));
   if (run.metrics) {
     const values = el("div", "metrics");
-    [["PRECISION", score(run.metrics.precision)], ["RECALL", score(run.metrics.recall)], ["F1", score(run.metrics.f1)], ["TRUE POSITIVES", run.metrics.true_positives], ["FALSE POSITIVES", run.metrics.false_positives], ["FALSE NEGATIVES", run.metrics.false_negatives]].forEach(([key, value]) => values.append(add(el("div", "metric"), el("small", "", key), el("b", "", value))));
+    const prefix = run.result_processing ? "DERIVED " : "";
+    [[prefix + "PRECISION", score(run.metrics.precision)], [prefix + "RECALL", score(run.metrics.recall)], [prefix + "F1", score(run.metrics.f1)], ["TRUE POSITIVES", run.metrics.true_positives], ["FALSE POSITIVES", run.metrics.false_positives], ["FALSE NEGATIVES", run.metrics.false_negatives]].forEach(([key, value]) => values.append(add(el("div", "metric"), el("small", "", key), el("b", "", value))));
     block.append(values);
-    block.append(el("p", "metadata", row.f1_change_from_control !== null ? `F1 change from ${row.control_run_id}: ${row.f1_change_from_control > 0 ? "+" : ""}${score(row.f1_change_from_control)}` : `Control comparison unavailable: ${readable(row.comparison)}.`));
+    block.append(el("p", "metadata", row.comparison === "extraction_only" ? "Clean extraction test: no corruption comparison applies." : row.f1_change_from_control !== null ? `F1 change from ${row.control_run_id}: ${row.f1_change_from_control > 0 ? "+" : ""}${score(row.f1_change_from_control)}` : `Control comparison unavailable: ${readable(row.comparison)}.`));
   } else block.append(el("p", "metadata", "No evaluation score recorded. This does not mean F1 = 0."));
   if (run.error) block.append(el("div", "banner error", run.error));
   const detail = add(el("details"), el("summary", "", "Settings, dates & source files"));
@@ -205,8 +225,16 @@ function attempt(row) {
   if (run.notes) meta.append(el("p", "", run.notes));
   meta.append(el("p", "path", row.run_directory));
   if (run.results) meta.append(el("p", "path", `Export: ${run.results.original_name}\nSHA-256: ${run.results.sha256}`));
+  if (run.result_processing) {
+    const processing = run.result_processing;
+    meta.append(el("div", "banner warning",
+      "Raw CSV required quote normalization. Any displayed score applies to the derived CSV values."));
+    meta.append(el("p", "path",
+      `Derived: ${processing.derived.original_name}\nSHA-256: ${processing.derived.sha256}\nProfile: ${processing.profile} ${processing.profile_version}\nChanged records: ${processing.changes.map(item => item.record_id).join(", ")}`));
+  }
   if (run.attachments.length) meta.append(el("p", "", `Supporting files: ${run.attachments.map(file => file.original_name).join(", ")}`));
   if (row.evaluation) meta.append(el("p", "", `Matching policy: ${row.evaluation.matching_policy}`));
+  if (row.evaluation?.diagnostics) meta.append(add(el("details"), el("summary", "", "Evaluation diagnostics"), el("pre", "", JSON.stringify(row.evaluation.diagnostics, null, 2))));
   meta.append(el("p", "", "Run observations are manually recorded. File validation checks saved contents; it does not prove which file was selected in an external tool."));
   detail.append(meta); block.append(detail); return block;
 }
@@ -241,11 +269,19 @@ async function openReport(item, key = state.key) {
     const groups = new Map(report.groups.map(group => [group.group_id, group]));
     report.rows.forEach(row => {
       const tr = el("tr"), metrics = row.run?.metrics, group = groups.get(row.group_id);
-      tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), add(el("td"), el("div", "", `${group.tool.name} ${group.tool.version || "(version unknown)"}`), el("small", "muted", group.group_id)), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), el("td", "score", score(metrics?.f1)), el("td", "", score(row.f1_change_from_control))); body.append(tr);
+      const scoreCell = el("td", "score", score(metrics?.f1));
+      if (row.run?.result_processing) scoreCell.append(el("small", "muted", " Derived CSV"));
+      tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), add(el("td"), el("div", "", `${group.tool.name} ${group.tool.version || "(version unknown)"}`), el("small", "muted", `${group.group_id} · ${group.result_processing ? "Derived CSV · " + group.result_processing : "Raw export"}`)), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), scoreCell, el("td", "", score(row.f1_change_from_control))); body.append(tr);
     }); table.append(body);
+    report.rows.forEach(row => {
+      if (row.run?.result_processing) description.append(el("div", "banner warning",
+        `${row.run.run_id}: Derived CSV score; raw export required quote normalization.`));
+      if (taskOutcome(row.evaluation)) description.append(el("p", "",
+        `${row.run.run_id}: ${row.run.result_processing ? "Derived CSV values — " : ""}${taskOutcome(row.evaluation)}`));
+    });
     const conditions = add(el("details"), el("summary", "", "Tool conditions in this report"));
     report.groups.forEach(group => {
-      conditions.append(el("p", "", `${group.group_id}: ${group.tool.name} ${group.tool.version || "(version unknown)"} · ${group.input_kind} input`),
+      conditions.append(el("p", "", `${group.group_id}: ${group.tool.name} ${group.tool.version || "(version unknown)"} · ${group.input_kind} input · ${group.result_processing ? "Derived CSV: " + group.result_processing : "Raw export"}`),
         el("pre", "", group.tool.settings === null ? "Settings not recorded" : JSON.stringify(group.tool.settings, null, 2)));
     });
     showModal(report.report_id, description, add(el("div", "table-scroll"), table), conditions, ...report.interpretation.map(line => el("p", "muted", line)));
@@ -253,7 +289,7 @@ async function openReport(item, key = state.key) {
 }
 $("help-button").addEventListener("click", () => {
   const steps = el("ol");
-  [["Create or choose an experiment", "Choose Create experiment to select a recipe, seed and corruption levels. The unchanged control is added automatically. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
+  [["Create or choose an experiment", "Choose Create experiment for the fixed SQLite extraction test or a recipe with corruption levels. Extraction creates one unchanged case; corruption adds an unchanged control. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
    ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. The dashboard does not run those tools for you."],
    ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],

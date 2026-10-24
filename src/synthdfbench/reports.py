@@ -30,7 +30,11 @@ def _canonical(value) -> str:
 def _group_key(run: ToolRun) -> str:
     tool = run.tool.model_dump(mode="json")
     tool["name"] = tool["name"].casefold()
-    return _canonical({"tool": tool, "input_kind": run.input_kind})
+    processing = ({"profile": run.result_processing.profile,
+                   "version": run.result_processing.profile_version}
+                  if run.result_processing else None)
+    return _canonical({"tool": tool, "input_kind": run.input_kind,
+                       "result_processing": processing})
 
 
 def _scoring_key(evaluation: EvaluationReport) -> str:
@@ -90,7 +94,11 @@ def collect_experiment_report(
     groups, rows = [], []
     for index, key in enumerate(sorted({_group_key(item[2]) for item in selected}), 1):
         items = [item for item in selected if _group_key(item[2]) == key]
-        group = ReportGroup(group_id=f"GROUP-{index:03d}", tool=items[0][2].tool, input_kind=items[0][2].input_kind)
+        sample = items[0][2]
+        processing = (f"{sample.result_processing.profile} {sample.result_processing.profile_version}"
+                      if sample.result_processing else None)
+        group = ReportGroup(group_id=f"GROUP-{index:03d}", tool=sample.tool,
+                            input_kind=sample.input_kind, result_processing=processing)
         groups.append(group)
         controls = [item for item in items if cases[item[2].case.case_id].role == "control"
                     and item[2].status == "success" and item[3] is not None]
@@ -104,6 +112,8 @@ def collect_experiment_report(
                 control_id, delta = None, None
                 if evaluation is None:
                     comparison = "not_scored"
+                elif experiment.mode == "extraction":
+                    comparison = "extraction_only"
                 elif run.tool.version is None or run.tool.settings is None:
                     comparison = "tool_metadata_unknown"
                 else:
@@ -122,14 +132,23 @@ def collect_experiment_report(
     interpretation = [
         "Every selected recorded attempt is shown. Repeated attempts are neither averaged nor replaced by the latest or best score.",
         "Status describes the observed tool attempt; success does not imply perfect accuracy. Failed, unscored and unrecorded results have no numeric score.",
-        "F1 change is run F1 minus control F1 (score units). It requires known matching tool version/settings/input kind and exactly one successful scored control using the same evaluator version, parameters and matching policy.",
         "Run metadata is manually reported. File validation checks integrity and linkage, not which evidence an external GUI actually examined. Unknown execution times remain unknown.",
         "This is a snapshot of the supplied runs directory, not a claim that all possible tool attempts have been recorded.",
     ]
+    if experiment.mode == "corruption":
+        interpretation.append("F1 change is run F1 minus control F1 (score units). It requires known matching tool version/settings/input kind and exactly one successful scored control using the same evaluator version, parameters and matching policy.")
     if (experiment.plugins.generator.name == "sqlite-demo"
             and experiment.plugins.mutator.name == "sqlite-demo-title-bitflip"):
         interpretation.append(
             "This demo deliberately changes title values while keeping the records readable. Lower F1 against original ground truth reflects field differences; false negatives here do not by themselves mean rows were not exported. This is a field-fidelity exercise, not a measure of general forensic recovery ability.")
+    if experiment.mode == "extraction":
+        interpretation.append("Clean extraction experiment: expected values describe the unchanged supplied database. No corruption comparison or F1 change applies. This does not test deleted-record recovery.")
+    if any(row.run and row.run.result_processing for row in rows):
+        interpretation.append(
+            "Processed-result qualification: raw tool exports remain archived unchanged. "
+            "Scores in processed rows apply to explicitly derived CSV values after the recorded "
+            "quote-only transformation; they are not CSV-conformance passes for the raw export."
+        )
     return ExperimentReport(report_id=report_id, created_at=datetime.now(timezone.utc),
         framework_version=__version__, experiment_directory=str(experiment_dir), experiment_sha256=experiment_hash,
         experiment=experiment, runs_directory=str(runs_dir), tool_filter=tool, groups=groups, rows=rows,
@@ -160,7 +179,7 @@ def render_markdown(report: ExperimentReport) -> str:
         f"case/group combinations without a recorded attempt: {counts['not_recorded']}.", ""]
     for group in report.groups:
         lines += [f"## {group.group_id}: {_cell(group.tool.name)} {_cell(group.tool.version)}", "",
-            f"Settings: {_cell(_canonical(group.tool.settings) if group.tool.settings is not None else 'not recorded')}. Input: {group.input_kind}.", "",
+            f"Settings: {_cell(_canonical(group.tool.settings) if group.tool.settings is not None else 'not recorded')}. Input: {group.input_kind}. Result processing: {_cell(group.result_processing or 'none')}.", "",
             "| Case | Severity | Run | Status | TP | FP | FN | Precision | Recall | F1 | F1 change |",
             "|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|"]
         for row in rows:
@@ -185,7 +204,20 @@ def render_markdown(report: ExperimentReport) -> str:
             f"Error/limitation: {_cell(run.error)}. Notes: {_cell(run.notes)}.", "",
             f"Source directory: {_cell(row.run_directory)}", "",
             f"run.json SHA-256: {row.run_sha256}", ""]
+        if run.results:
+            lines += [f"Raw export: {_cell(run.results.original_name)}. SHA-256: {run.results.sha256}.", ""]
+        if run.result_processing:
+            processing = run.result_processing
+            changed = ", ".join(item.record_id for item in processing.changes)
+            lines += [
+                "Raw CSV required quote normalization; metrics apply to the derived CSV values.", "",
+                f"Derived export: {_cell(processing.derived.original_name)}. SHA-256: {processing.derived.sha256}.", "",
+                f"Processing: {processing.profile} {processing.profile_version}. Changed records: {_cell(changed)}.", "",
+            ]
         if row.evaluation:
+            task = (row.evaluation.diagnostics or {}).get("extraction_test")
+            if task:
+                lines += [f"Extraction task: {_cell(task['task_id'])}. Result: {_cell(task['outcome'].upper())}.", ""]
             lines += [f"Evaluator: {_cell(row.evaluation.evaluator.name)} {_cell(row.evaluation.evaluator.version)}. "
                       f"Parameters: {_cell(_canonical(row.evaluation.parameters))}.", "",
                       f"Matching policy: {_cell(row.evaluation.matching_policy)}", ""]
@@ -200,7 +232,9 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
               "case_id", "role", "severity", "run_id", "status", "scored", "true_positives",
               "false_positives", "false_negatives", "precision", "recall", "f1", "control_run_id",
               "f1_change_from_control", "comparison", "error", "notes", "performed_at", "recorded_at",
-              "run_directory", "run_sha256", "evaluator", "evaluator_version", "matching_policy"]
+              "run_directory", "run_sha256", "raw_export", "raw_export_sha256",
+              "result_processing", "derived_export", "derived_export_sha256",
+              "changed_record_ids", "evaluator", "evaluator_version", "matching_policy"]
     groups = {group.group_id: group for group in report.groups}
     with path.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -217,6 +251,15 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
                 performed_at=run.performed_at.isoformat() if run and run.performed_at else None,
                 recorded_at=run.recorded_at.isoformat() if run else None,
                 run_directory=row.run_directory, run_sha256=row.run_sha256,
+                raw_export=run.results.original_name if run and run.results else None,
+                raw_export_sha256=run.results.sha256 if run and run.results else None,
+                result_processing=(run.result_processing.profile if run and run.result_processing else None),
+                derived_export=(run.result_processing.derived.original_name
+                                if run and run.result_processing else None),
+                derived_export_sha256=(run.result_processing.derived.sha256
+                                       if run and run.result_processing else None),
+                changed_record_ids=(",".join(item.record_id for item in run.result_processing.changes)
+                                    if run and run.result_processing else None),
                 evaluator=evaluation.evaluator.name if evaluation else None,
                 evaluator_version=evaluation.evaluator.version if evaluation else None,
                 matching_policy=evaluation.matching_policy if evaluation else None)
