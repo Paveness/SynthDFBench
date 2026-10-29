@@ -190,7 +190,9 @@ function caseDetails(rows) {
     body.append(add(el("div", "file-block"), el("strong", "", label), el("p", "path", path), button("Open containing folder", () => folder(target, c.case_id))));
   });
   body.append(el("p", "metadata", "Use the input kind recorded for your run. ZIP packages are containers, not disk images."));
-  body.append(button("Record tool run", () => window.openRecordingForm(state.key, c.case_id), "primary"));
+  const caseKey = state.key;
+  body.append(button("Record tool run", () => window.openRecordingForm(caseKey, c.case_id), "primary"));
+  if (window.extractionAction) body.append(window.extractionAction(caseKey, c.case_id));
   const attempts = rows.filter(row => row.case_id === c.case_id && row.run);
   body.append(el("h3", "", "Recorded attempts"));
   if (!attempts.length) body.append(el("p", "metadata", state.data.run_error ? "Unavailable while run validation is failing." : "No recorded attempts for these tool conditions. Test the input in your external tool, then choose Record tool run."));
@@ -291,10 +293,10 @@ $("help-button").addEventListener("click", () => {
   const steps = el("ol");
   [["Create or choose an experiment", "Choose Create experiment for the fixed SQLite extraction test or a recipe with corruption levels. Extraction creates one unchanged case; corruption adds an unchanged control. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
-   ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. The dashboard does not run those tools for you."],
+   ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. Known Chrome-style cases also offer Run SQLite extraction for the bounded active urls-table method."],
    ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],
    ["Compare and keep a report", "Choose Generate report under Saved reports. Include all recorded tools or select one, then save a new snapshot. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
-  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. External tool testing remains manual. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
+  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. Autopsy and other external tool testing remain manual; the built-in SQLite extraction has a separate review-and-record step. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
 });
 $("close-modal").addEventListener("click", () => $("modal").close());
 $("refresh-button").addEventListener("click", refresh);

@@ -1,7 +1,13 @@
 /* Forms collect observations; the server's existing services own scoring. */
 (() => {
   let catalog = null, context = null, busy = false, watched = null, pending = null;
-  let uncertain = false, timer = null;
+  let uncertain = false, timer = null, prepared = null, opening = 0, loading = false;
+  const sourceFields = ["record-case", "record-input", "record-tool", "record-version", "record-modules",
+    "record-time", "record-outcome", "record-reason", "record-settings", "record-export", "record-attachments", "record-normalization"];
+  function preparedLocks() {
+    if (prepared) for (const id of sourceFields) $(id).disabled = true;
+    $("record-export").required = !prepared && $("record-outcome").value !== "failed";
+  }
   const completed = new Set();
   const form = $("record-form"), dialog = $("record-dialog");
   const help = {
@@ -20,6 +26,7 @@
     $("record-fields").disabled = value;
     $("submit-record").disabled = value;
     $("submit-record").textContent = value ? "Saving…" : "Save tool run";
+    preparedLocks();
   }
   function inputPreview() {
     const c = context?.cases.find(item => item.case_id === $("record-case").value);
@@ -43,6 +50,7 @@
     $("record-export").required = !failed;
     for (const id of ["record-export", "record-normalization", "record-evaluator", "record-options", "record-options-file"]) $(id).disabled = failed;
     if (!failed) evaluationChoice();
+    preparedLocks();
   }
   function objectJSON(text, label) {
     let value;
@@ -58,6 +66,18 @@
     return {name: file.name, content_base64: btoa(binary)};
   }
   async function submission() {
+    const captured = context, source = prepared;
+    if (source) {
+      const recording = source.recording;
+      const name = $("record-evaluator").value;
+      return {request_id: crypto.randomUUID(), experiment_key: captured.key,
+        case_id: recording.case_id, run_id: $("record-id").value.trim() || null,
+        input_kind: recording.input_kind,
+        observation: {...recording.observation, notes: $("record-notes").value.trim()},
+        results: recording.results, attachments: recording.attachments,
+        evaluator: recording.results && name ? {name, options: objectJSON($("record-options").value, "Evaluator options")} : null,
+        normalization: null};
+    }
     const failed = $("record-outcome").value === "failed";
     const result = failed ? null : $("record-export").files[0];
     const attachments = Array.from($("record-attachments").files);
@@ -75,7 +95,7 @@
     if (time && (!Number.isFinite(time.getTime()) || time > new Date())) throw new Error("Enter a valid past time, or leave the time blank if unknown.");
     const evaluatorName = failed ? "" : $("record-evaluator").value;
     const options = evaluatorName ? objectJSON($("record-options").value, "Evaluator options") : null;
-    return {request_id: crypto.randomUUID(), experiment_key: context.key,
+    return {request_id: crypto.randomUUID(), experiment_key: captured.key,
       case_id: $("record-case").value, run_id: $("record-id").value.trim() || null,
       input_kind: $("record-input").value,
       observation: {tool: {name: $("record-tool").value.trim(), version: $("record-version").value.trim() || null, settings},
@@ -121,7 +141,7 @@
           error(`${job.message} Correct the form and save again, or choose Save without a score if you want to preserve an export that cannot yet be evaluated.`);
         } else if (!completed.has(job.request_id)) {
           dialog.close();
-          await viewCase(job);
+          if (!prepared) await viewCase(job);
         }
       }
     }
@@ -131,7 +151,9 @@
   async function poll() {
     clearTimeout(timer);
     try {
-      const job = await api(`/api/recording${watched ? `?request_id=${encodeURIComponent(watched)}` : ""}`);
+      const requestId = watched, operation = opening;
+      const job = await api(`/api/recording${requestId ? `?request_id=${encodeURIComponent(requestId)}` : ""}`);
+      if (requestId !== watched || (requestId === null && operation !== opening)) return;
       if (job) await showJob(job);
       else if (uncertain) {
         $("record-progress").textContent = "The save could not be confirmed. Retry the same request; its submission ID prevents a duplicate in this dashboard session.";
@@ -169,39 +191,78 @@
       }
     }
   }
-  window.openRecordingForm = async (key, caseId) => {
+  window.openRecordingForm = async (key, caseId, observation = null) => {
     if (busy || uncertain) {
       if (context && !dialog.open) dialog.showModal();
       else if (!context) notice("A tool run is being saved. Follow its status banner; the form will be available when recording finishes.");
       await poll();
-      return;
+      return false;
     }
+    const captured = observation ? {
+      key: observation.context.key,
+      experiment: {experiment_id: observation.context.experiment_id},
+      cases: [observation.context.case], extraction_test: null
+    } : state.key === key && state.data ? {
+      key, experiment: state.data.experiment, cases: state.data.cases,
+      extraction_test: state.data.extraction_test
+    } : null;
+    if (!captured || captured.key !== key || !captured.cases.some(item => item.case_id === caseId)
+        || (observation && (observation.recording.experiment_key !== key || observation.recording.case_id !== caseId))) {
+      notice("The selected case changed. Open its recording form again.", true);
+      return false;
+    }
+    const operation = ++opening;
+    prepared = null;
+    for (const id of sourceFields) $(id).disabled = false;
     error(); form.reset(); setBusy(false); watched = null; pending = null; catalog = null;
-    context = {key, experiment: state.data.experiment, cases: state.data.cases};
-    $("record-experiment").textContent = context.experiment.experiment_id;
-    $("record-case").replaceChildren(...context.cases.map(c => {
+    context = captured;
+    prepared = observation ? JSON.parse(JSON.stringify(observation)) : null;
+    $("record-prepared-files").hidden = !prepared;
+    for (const id of ["record-export-picker", "record-normalization-field", "record-attachment-picker"]) $(id).hidden = !!prepared;
+    $("record-introduction").textContent = prepared
+      ? "Review the verified SQLite extraction observation and original files. Save tool run explicitly records this supervised observation; evaluation is optional."
+      : "Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.";
+    $("record-experiment").textContent = captured.experiment.experiment_id;
+    $("record-case").replaceChildren(...captured.cases.map(c => {
       const option = el("option", "", `${c.role === "control" ? "Control" : `Corrupted · severity ${c.severity}`} · ${c.case_id}`);
       option.value = c.case_id; return option;
     }));
     $("record-case").value = caseId;
     $("record-progress").textContent = "Review your observation, then save the attempt.";
     $("record-time-help").textContent = `Time is entered in your browser’s timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}) and saved with a timezone. Leave blank if not recorded.`;
-    dialog.showModal();
-    setBusy(true);
+    if (prepared) {
+      const record = prepared.recording, observed = record.observation;
+      $("record-input").value = record.input_kind;
+      $("record-tool").value = observed.tool.name;
+      $("record-version").value = observed.tool.version || "";
+      $("record-settings").value = JSON.stringify(observed.tool.settings, null, 2);
+      $("record-outcome").value = observed.status;
+      $("record-reason").value = observed.error || "";
+      $("record-notes").value = observed.notes;
+      const local = new Date(observed.performed_at);
+      $("record-time").value = new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+      $("record-time-help").textContent = `Original recorded timestamp: ${observed.performed_at}. Its full precision is preserved when saved.`;
+      $("record-prepared-files").textContent = `Verified original export: ${record.results?.name || "none (failed extraction)"}. Supporting provenance: ${record.attachments.map(file => file.name).join(", ")}. Source-bound fields and files are locked; review evaluator settings below or choose Save without a score.`;
+    }
+    if (!dialog.open) dialog.showModal();
+    loading = true; setBusy(true);
     try {
-      catalog = await api("/api/recording-options");
+      const options = await api("/api/recording-options");
+      if (operation !== opening || !dialog.open) return false;
+      catalog = options;
       $("record-evaluator").replaceChildren(el("option", "", "Save without a score"));
       $("record-evaluator").firstChild.value = "";
       catalog.evaluators.forEach(plugin => {
         const option = el("option", "", `${plugin.name} · ${plugin.version}`); option.value = plugin.name; $("record-evaluator").append(option);
       });
-      // The verified fixed test declares its evaluator. Tool names and filenames
-      // are never used to guess a scoring policy.
-      $("record-evaluator").value = state.data.extraction_test?.evaluator || "";
-      $("record-destination").textContent = `${catalog.results_dir} / ${context.experiment.experiment_id} / runs / <run ID>`;
+      // Use the captured case context even if dashboard navigation changes.
+      $("record-evaluator").value = prepared?.recording.evaluator?.name || captured.extraction_test?.evaluator || "";
+      $("record-options").value = JSON.stringify(prepared?.recording.evaluator?.options || {}, null, 2);
+      $("record-destination").textContent = `${catalog.results_dir} / ${captured.experiment.experiment_id} / runs / <run ID>`;
       inputPreview(); outcomeChoice();
-    } catch (failure) { error(failure.message); }
-    finally { setBusy(false); }
+      return true;
+    } catch (failure) { if (operation === opening && dialog.open) error(failure.message); return false; }
+    finally { if (operation === opening) { loading = false; setBusy(false); } }
   };
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -211,6 +272,11 @@
     try {
       if (!catalog || !context) throw new Error("Close and reopen the form to load the available evaluators.");
       setBusy(true);
+      if (prepared) {
+        const verified = await api("/api/prepare-extraction-recording", {request_id: prepared.request_id});
+        if (verified.identity !== prepared.identity || verified.request_id !== prepared.request_id)
+          throw new Error("The prepared extraction identity changed. Close this form and review the extraction again.");
+      }
       const payload = await submission();
       await send(payload);
     } catch (failure) { setBusy(false); error(failure.message); }
@@ -220,14 +286,24 @@
     if (!file) return;
     try {
       if (file.size > 65536) throw new Error("Choose an evaluator options file no larger than 64 KiB.");
-      $("record-options").value = JSON.stringify(objectJSON((await file.text()).replace(/^\uFEFF/, ""), "Evaluator options"), null, 2);
+      const operation = opening, contents = await file.text();
+      if (operation !== opening || !dialog.open) return;
+      $("record-options").value = JSON.stringify(objectJSON(contents.replace(/^\uFEFF/, ""), "Evaluator options"), null, 2);
       error();
     } catch (failure) { error(failure.message); }
   });
-  $("record-evaluator").addEventListener("change", () => { $("record-options").value = "{}"; $("record-options-file").value = ""; evaluationChoice(); });
+  $("record-evaluator").addEventListener("change", () => {
+    const original = prepared?.recording.evaluator;
+    $("record-options").value = JSON.stringify(original && $("record-evaluator").value === original.name ? original.options : {}, null, 2);
+    $("record-options-file").value = ""; evaluationChoice();
+  });
   $("record-outcome").addEventListener("change", outcomeChoice);
   $("record-case").addEventListener("change", inputPreview);
   $("record-input").addEventListener("change", inputPreview);
   $("close-record").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    ++opening;
+    if (loading) { loading = false; setBusy(false); }
+  });
   poll();
 })();

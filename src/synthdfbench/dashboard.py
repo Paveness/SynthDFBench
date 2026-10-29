@@ -17,14 +17,18 @@ from urllib.parse import parse_qs, urlsplit
 from .dashboard_data import DashboardStore
 from .dashboard_creation import CreationConflict, CreationJobs
 from .dashboard_recording import MAX_REQUEST_BYTES, RecordingConflict, RecordingJobs
+from .dashboard_extraction import ExtractionConflict, ExtractionJobs
 from .dashboard_reporting import ReportingConflict, ReportingJobs
+from .dashboard_robustness import RobustnessConflict, RobustnessJobs
 from .errors import SynthDFBenchError
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/creation.js": ("creation.js", "text/javascript; charset=utf-8"),
           "/recording.js": ("recording.js", "text/javascript; charset=utf-8"),
+          "/extraction.js": ("extraction.js", "text/javascript; charset=utf-8"),
           "/reporting.js": ("reporting.js", "text/javascript; charset=utf-8"),
+          "/robustness.js": ("robustness.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
 
@@ -49,7 +53,9 @@ class DashboardServer(ThreadingHTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.creation = CreationJobs(store)
         self.recording = RecordingJobs(store)
+        self.extraction = ExtractionJobs(store)
         self.reporting = ReportingJobs(store)
+        self.robustness = RobustnessJobs(store)
         super().__init__(("127.0.0.1", port), DashboardHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.url = f"{self.origin}/#{self.token}"
@@ -58,7 +64,9 @@ class DashboardServer(ThreadingHTTPServer):
         super().server_close()
         self.creation.close()
         self.recording.close()
+        self.extraction.close()
         self.reporting.close()
+        self.robustness.close()
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -113,6 +121,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 value = self.server.creation.options()
             elif path.path == "/api/creation":
                 value = self.server.creation.latest()
+            elif path.path == "/api/extraction-options":
+                value = self.server.extraction.options(args.get("key", [""])[0], args.get("case_id", [""])[0])
+            elif path.path == "/api/extraction":
+                value = self.server.extraction.latest(args.get("request_id", [None])[0])
             elif path.path == "/api/recording-options":
                 value = self.server.recording.options()
             elif path.path == "/api/recording":
@@ -121,6 +133,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 value = self.server.reporting.options(args.get("key", [""])[0])
             elif path.path == "/api/reporting":
                 value = self.server.reporting.latest(args.get("request_id", [None])[0])
+            elif path.path == "/api/robustness-options":
+                value = self.server.robustness.options()
+            elif path.path == "/api/robustness-reporting":
+                value = self.server.robustness.latest(args.get("request_id", [None])[0])
+            elif path.path == "/api/robustness-reports":
+                value = self.server.robustness.list_reports()
+            elif path.path == "/api/robustness-report":
+                value = self.server.robustness.read_report(args.get("report", [""])[0])
             elif path.path == "/api/experiment":
                 value = self.server.store.load(args.get("key", [""])[0])
             elif path.path == "/api/report":
@@ -139,7 +159,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._trusted(session=True):
             return
-        if self.path not in {"/api/open-folder", "/api/create-experiment", "/api/record-run", "/api/generate-report"}:
+        if self.path not in {"/api/open-folder", "/api/create-experiment", "/api/record-run", "/api/generate-report",
+                             "/api/generate-robustness-report", "/api/open-robustness-folder",
+                             "/api/run-sqlite-extraction", "/api/prepare-extraction-recording",
+                             "/api/open-extraction-folder"}:
             self._send(404, {"error": "Unknown dashboard action."})
             return
         try:
@@ -150,6 +173,27 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("chunked requests are not supported")
             selection = json.loads(self.rfile.read(length))
+            if self.path == "/api/run-sqlite-extraction":
+                self._send(202, self.server.extraction.start(selection))
+                return
+            if self.path == "/api/prepare-extraction-recording":
+                self._send(200, self.server.extraction.prepare_recording(selection))
+                return
+            if self.path == "/api/open-extraction-folder":
+                folder = self.server.extraction.folder(selection)
+                self.server.folder_opener(folder)
+                self._send(200, {"opened": str(folder)})
+                return
+            if self.path == "/api/generate-robustness-report":
+                self._send(202, self.server.robustness.start(selection))
+                return
+            if self.path == "/api/open-robustness-folder":
+                if selection != {}:
+                    raise ValueError("The combined report folder action accepts no filesystem paths.")
+                folder = self.server.robustness.folder()
+                self.server.folder_opener(folder)
+                self._send(200, {"opened": str(folder)})
+                return
             if self.path == "/api/generate-report":
                 self._send(202, self.server.reporting.start(selection))
                 return
@@ -167,7 +211,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                                                selection.get("case_id"))
             self.server.folder_opener(folder)
             self._send(200, {"opened": str(folder)})
-        except (CreationConflict, RecordingConflict, ReportingConflict) as error:
+        except (CreationConflict, RecordingConflict, ReportingConflict, RobustnessConflict, ExtractionConflict) as error:
             self._send(409, {"error": str(error)})
         except (OSError, ValueError, SynthDFBenchError) as error:
             self._send(400, {"error": str(error)})

@@ -1,0 +1,16 @@
+# Clean urls-table extraction baseline; use experiment --clean-only.
+[run]
+seed = 12345
+severity = 0.0
+
+[run.generator]
+name = "sqlite-chrome-history"
+
+[run.generator.options]
+records = 100
+
+[run.mutator]
+name = "noop"
+
+[run.image_builder]
+name = "zip-bundle"

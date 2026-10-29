@@ -14,6 +14,7 @@ from .pipeline import generate_case
 from .reports import generate_experiment_report
 from .plugins.registry import default_registry
 from .schema_export import export_schemas
+from .sqlite_extraction_runner import extract_sqlite_urls
 from .tool_run_models import RunObservation, ToolDetails
 from .tool_runs import record_tool_run, validate_tool_run
 from .validation import validate_case
@@ -70,6 +71,12 @@ def parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--evaluator-options", type=Path,
                           help="JSON adapter options: column mapping, matching and normalization")
     evaluate.add_argument("--output", type=Path)
+    extract = commands.add_parser("extract-sqlite-urls", help="Query active urls rows from a standalone SQLite copy; no recording or scoring")
+    extract.add_argument("database", type=Path)
+    extract.add_argument("--output-dir", type=Path, required=True, help="Fresh attempts are published under this root, outside the input directory")
+    extract.add_argument("--attempt-id", help="EXTRACT- followed by 1-40 uppercase letters, digits, _ or -")
+    extract.add_argument("--expected-sha256", help="Expected input SHA-256 (exactly 64 hexadecimal characters)")
+    extract.add_argument("--timeout-seconds", type=float, default=30.0, help="Worker timeout >0 and <=300 (default: 30)")
     record = commands.add_parser("record-run", help="Record a manual tool attempt and preserve its outputs")
     record.add_argument("case_dir", type=Path)
     record.add_argument("--tool", required=True, help="Tool name, e.g. Autopsy")
@@ -165,6 +172,14 @@ def main(argv: list[str] | None = None) -> int:
                 output=args.output,
             )
             print(result)
+        elif args.command == "extract-sqlite-urls":
+            result = extract_sqlite_urls(
+                args.database, args.output_dir, attempt_id=args.attempt_id,
+                expected_sha256=args.expected_sha256, timeout_seconds=args.timeout_seconds,
+            )
+            print(result.directory)
+            if result.status != "success":
+                return 1
         elif args.command == "record-run":
             if (args.evaluator is not None or args.evaluator_options is not None) and not args.evaluate:
                 raise ValueError("--evaluator and --evaluator-options require --evaluate")

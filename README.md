@@ -69,6 +69,9 @@ to save the tool details, outcome, export and optional evaluation. See the
 [GUI recording walkthrough](docs/gui-tool-run-recording.md) for each step and its
 purpose. Choose **Generate report** under **Saved reports** to save a combined
 snapshot and read it immediately; see the [GUI report walkthrough](docs/gui-report-generation.md).
+Choose **Combined robustness report** in the toolbar to select multiple experiments,
+retain all recordings and save a cross-experiment summary using the existing reporting
+service. See the [GUI robustness walkthrough](docs/gui-robustness-reporting.md).
 External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
 
@@ -88,6 +91,24 @@ predeclared answers and an exact evaluator. Follow the
 Autopsy, record the raw export and save a report. Expected results are TP12,
 FP0, FN0 and F1=1; these become observed results only after the external test.
 The fixture is a fixed table-viewer/CSV test, not Chrome history or deleted-data recovery.
+
+For a clean **100-URL Chrome-style history** baseline, follow the
+[Chrome extraction walkthrough](docs/chrome-extraction-test.md). It uses the
+existing generator and generic CSV evaluator, with an independent reference key
+and a manual Autopsy SQLite-viewer export.
+
+For a matching **100-URL control and one truncated Chrome-style database**, follow
+the [Chrome truncation walkthrough](docs/chrome-truncation-test.md) to test both
+with the same Autopsy procedure and record their actual outcomes.
+
+For a second, bounded extraction method, **extract-sqlite-urls** queries the active
+**urls** table from a verified private SQLite copy and preserves a CSV, row journal
+and execution provenance. Recording and scoring are separate supervised steps;
+see the [SQLite extraction comparison](docs/sqlite-extraction-comparison.md).
+For saved Chrome-style cases, the case inspector now offers **Run SQLite extraction**.
+Review its complete rows, errors and preserved outputs, then choose **Review and record**
+and explicitly **Save tool run** if wanted. Execution alone creates no recording or score.
+See the [GUI SQLite extraction walkthrough](docs/gui-sqlite-extraction.md).
 
 CLI equivalent (use a new ID if it already exists):
 
@@ -314,6 +335,7 @@ synthdfbench experiment --config examples/sqlite-demo-title-bitflip.toml --sever
 synthdfbench validate-experiment experiments/EXP-BITFLIP-001
 synthdfbench validate cases/CASE-FIRST
 synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
+synthdfbench extract-sqlite-urls path/to/history.sqlite --output-dir results/sqlite-extractions
 synthdfbench record-run cases/CASE-FIRST --tool Autopsy --status success --results demo-results.csv --evaluate
 synthdfbench validate-run results/CASE-FIRST/runs/<run-ID>
 synthdfbench report-experiment experiments/EXP-BITFLIP-001 --tool Autopsy
@@ -380,8 +402,10 @@ Each is a replaceable integration example for the relevant teammate.
 The experiment runner currently handles one seed, one generator, one mutator and
 one builder per invocation, varying severity. It reuses case generation and
 rejects generators that produce different starting evidence for the same settings.
-No FastAPI server, database service, Docker dependency, automatic tool execution
-or reproduce command is included. Member 5's `report-robustness` aggregates recorded
+No FastAPI server, database service, Docker dependency, general external-tool runner
+or reproduce command is included. The bounded **extract-sqlite-urls** command
+performs only its documented ordinary active-table query; Autopsy remains manual.
+Member 5's `report-robustness` aggregates recorded
 results across compatible experiments/seeds; experiment generation remains one
 seed per invocation. Native Autopsy header support is limited to a single English
 web-history table, with explicit field/timestamp settings; real export validation

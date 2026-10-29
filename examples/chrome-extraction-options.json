@@ -1,0 +1,20 @@
+{
+  "column_map": {
+    "record_id": "id",
+    "url": "url",
+    "title": "title",
+    "visit_count": "visit_count",
+    "timestamp": "last_visit_time"
+  },
+  "match_fields": ["record_id"],
+  "compare_fields": ["url", "title", "visit_count", "timestamp"],
+  "timestamp_fields": {
+    "timestamp": {
+      "truth_format": "iso8601",
+      "result_format": "chrome_us",
+      "naive_timezone": "UTC"
+    }
+  },
+  "field_types": {"visit_count": "integer"},
+  "duplicate_policy": "count-fp"
+}

@@ -1,0 +1,17 @@
+# Paired Chrome urls-table test: experiment --severities 0.1 adds control 0.
+# Member 3 removes floor(severity * non-header pages) from the physical tail.
+[run]
+seed = 12345
+severity = 0.1
+
+[run.generator]
+name = "sqlite-chrome-history"
+
+[run.generator.options]
+records = 100
+
+[run.mutator]
+name = "member3-database-truncation"
+
+[run.image_builder]
+name = "zip-bundle"

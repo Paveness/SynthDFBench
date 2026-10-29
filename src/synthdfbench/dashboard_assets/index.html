@@ -8,7 +8,9 @@
   <script src="/app.js" defer></script>
   <script src="/creation.js" defer></script>
   <script src="/recording.js" defer></script>
+  <script src="/extraction.js" defer></script>
   <script src="/reporting.js" defer></script>
+  <script src="/robustness.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -20,10 +22,12 @@
     <div class="sidebar-footer"><span class="eyebrow">PROJECT FOLDER</span><p id="project-path" class="path">Connecting…</p><p>Saved experiments and recorded tool runs, in one place.</p></div>
   </aside>
   <main>
-    <header class="topbar"><div><span class="eyebrow">SYNTHETIC EVIDENCE / BENCHMARKING</span><h1>Experiment overview</h1></div><div class="actions"><button id="help-button" class="secondary">How this works</button><button id="refresh-button" class="secondary">Refresh &amp; verify</button><button id="create-button" class="primary">+ Create experiment</button></div></header>
+    <header class="topbar"><div><span class="eyebrow">SYNTHETIC EVIDENCE / BENCHMARKING</span><h1>Experiment overview</h1></div><div class="actions"><button id="help-button" class="secondary">How this works</button><button id="robustness-button" class="secondary">Combined robustness report</button><button id="refresh-button" class="secondary">Refresh &amp; verify</button><button id="create-button" class="primary">+ Create experiment</button></div></header>
     <div id="creation-status" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="extraction-status" class="banner" role="status" aria-live="polite" hidden></div>
     <div id="recording-status" class="banner" role="status" aria-live="polite" hidden></div>
     <div id="reporting-status" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="robustness-status" class="banner" role="status" aria-live="polite" hidden></div>
     <div id="notice" role="status" aria-live="polite" hidden></div>
     <div id="content" aria-live="polite"><section class="empty"><span class="eyebrow">OPENING YOUR WORKSPACE</span><h2>Loading experiments…</h2></section></div>
     <footer class="main-footer">SynthDFBench <span>Generate evidence. Record observations. Compare with ground truth.</span></footer>
@@ -54,10 +58,21 @@
       <div class="form-footer"><p id="create-progress" role="status" aria-live="polite">Review your recipe, then generate the cases.</p><button id="submit-creation" type="submit" class="primary">Generate experiment</button></div>
     </form>
   </dialog>
+  <dialog id="extraction-dialog" aria-labelledby="extraction-title">
+    <div class="dialog-heading"><div><span class="eyebrow">BOUNDED ACTIVE-ROW QUERY</span><h2 id="extraction-title">Run SQLite extraction</h2></div><button id="close-extraction" class="secondary" type="button">Close</button></div>
+    <p class="metadata">Run the existing Python sqlite3 extractor on this case’s verified mutated artifact, including an unchanged control. It queries the active urls table using a private copy. This action creates an extraction attempt; review, recording and optional scoring follow separately.</p>
+    <p id="extraction-context" class="details-id"></p>
+    <div id="extraction-error" class="banner error" role="alert" hidden></div>
+    <section id="extraction-preview" class="creation-preview"><p id="extraction-method"></p><small>Captured input and declared digest</small><p id="extraction-input" class="path"></p><small>Fresh output folder</small><p id="extraction-output" class="path"></p></section>
+    <form id="extraction-form"><fieldset id="extraction-fields" class="form-section"><div class="form-field"><label for="extraction-timeout">Execution timeout (seconds)</label><input id="extraction-timeout" type="number" min="0.001" max="300" step="any" value="30" required><small>Greater than 0 and at most 300. Complete rows and errors are preserved if querying stops. Closing this dialog does not cancel a running extraction.</small></div></fieldset><div class="form-footer"><p id="extraction-progress" role="status" aria-live="polite"></p><button id="submit-extraction" type="submit" class="primary">Run SQLite extraction</button></div></form>
+    <section id="extraction-result" class="form-section" hidden></section>
+    <p class="metadata">Scope: ordinary active urls-table querying only. No deleted-row recovery, carving or repair. Autopsy and other external tools remain manual. Retries are protected only for this running dashboard session.</p>
+  </dialog>
   <dialog id="record-dialog" aria-labelledby="record-title">
     <div class="dialog-heading"><div><span class="eyebrow">MANUAL TOOL OBSERVATION</span><h2 id="record-title">Record a tool run</h2></div><button id="close-record" class="secondary" type="button">Close</button></div>
-    <p class="muted">Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.</p>
+    <p id="record-introduction" class="muted">Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.</p>
     <div id="record-error" class="banner error" role="alert" hidden></div>
+    <p id="record-prepared-files" class="banner" hidden></p>
     <form id="record-form">
       <fieldset id="record-fields">
         <section class="form-section"><h3><span class="step-number">1</span> Select the input you tested</h3>
@@ -82,13 +97,13 @@
         </section>
         <section class="form-section"><h3><span class="step-number">3</span> Add the export and choose evaluation</h3>
           <div id="record-export-fields">
-            <div class="form-field"><label for="record-export">Exported results file</label><input id="record-export" type="file" required><small>Select the original export from the tool. Matching its contents to this case is your observation; the file name alone cannot establish that link.</small></div>
-            <div class="form-field"><label class="checkbox"><input id="record-normalization" type="checkbox"> Create derived CSV for Autopsy SQLite title-quote issue</label><small>The raw upload is preserved unchanged. This opt-in profile handles only the documented five-column, single-line export; the score applies to the derived values and ambiguous input is rejected.</small></div>
+            <div id="record-export-picker" class="form-field"><label for="record-export">Exported results file</label><input id="record-export" type="file" required><small>Select the original export from the tool. Matching its contents to this case is your observation; the file name alone cannot establish that link.</small></div>
+            <div id="record-normalization-field" class="form-field"><label class="checkbox"><input id="record-normalization" type="checkbox"> Create derived CSV for Autopsy SQLite title-quote issue</label><small>The raw upload is preserved unchanged. This opt-in profile handles only the documented five-column, single-line export; the score applies to the derived values and ambiguous input is rejected.</small></div>
             <div class="form-field evaluator-choice"><label for="record-evaluator">Evaluate this export</label><select id="record-evaluator"><option value="">Save without a score</option></select><small id="record-evaluator-help"></small></div>
             <details id="record-options-detail" hidden><summary>Evaluator settings and column mapping</summary><div class="form-field"><label for="record-options">Evaluator options (JSON object)</label><textarea id="record-options" rows="5" spellcheck="false">{}</textarea><small>Use the evaluator’s documented options. These are validated by the registered evaluator.</small><label for="record-options-file">Load an options JSON file <small>optional</small></label><input id="record-options-file" type="file" accept=".json,application/json"></div><details><summary>Available options</summary><pre id="record-options-schema"></pre></details></details>
           </div>
           <p id="record-failed-help" class="banner warning" hidden>A failed attempt records the error and any supporting files. No usable export or evaluation score will be assigned.</p>
-          <div class="form-field attachment-field"><label for="record-attachments">Supporting screenshots or logs <small>optional</small></label><input id="record-attachments" type="file" multiple><small>Up to 5 supporting files. All selected files together must be at most 10 MiB. Files stay on this computer.</small></div>
+          <div id="record-attachment-picker" class="form-field attachment-field"><label for="record-attachments">Supporting screenshots or logs <small>optional</small></label><input id="record-attachments" type="file" multiple><small>Up to 5 supporting files. All selected files together must be at most 10 MiB. Files stay on this computer.</small></div>
         </section>
         <section class="form-section"><h3><span class="step-number">4</span> Save this attempt</h3>
           <div class="form-field"><label for="record-id">Run ID <small>optional</small></label><input id="record-id" placeholder="Automatic when left blank" maxlength="44" pattern="RUN-[A-Z0-9][A-Z0-9_\-]{0,39}"><small>Use RUN- followed by uppercase letters, numbers, _ or -. Existing attempts are preserved.</small></div>
@@ -118,6 +133,31 @@
       </fieldset>
       <div class="form-footer"><p id="report-progress" role="status" aria-live="polite">Review the selection, then generate the report.</p><button id="submit-report" type="submit" class="primary">Generate report</button></div>
     </form>
+  </dialog>
+  <dialog id="robustness-dialog" aria-labelledby="robustness-title">
+    <div class="dialog-heading"><div><span class="eyebrow">COMPARE RECORDED EXPERIMENTS</span><h2 id="robustness-title">Combined robustness report</h2></div><button id="close-robustness" class="secondary" type="button">Close</button></div>
+    <p class="metadata">Combine verified recorded attempts across experiments. Different tool settings and evaluation policies stay in separate groups. External tool testing remains manual.</p>
+    <div id="robustness-error" class="banner error" role="alert" hidden></div>
+    <form id="robustness-form">
+      <fieldset id="robustness-fields">
+        <section class="form-section"><h3><span class="step-number">1</span> Choose experiments</h3>
+          <p class="metadata">Select 2–50 experiments. Each must have at least one recorded attempt. Failed-only experiments can be included.</p>
+          <div id="robustness-experiments" class="experiment-checklist" role="group" aria-label="Experiments to combine"></div>
+        </section>
+        <section class="form-section"><h3><span class="step-number">2</span> Choose recordings</h3>
+          <div class="form-field"><label for="robustness-tool">Recorded tools</label><select id="robustness-tool"><option value="">All recorded tools</option></select><small>A selected tool must have a recorded attempt in every selected experiment. Versions and settings are kept separate.</small></div>
+          <p id="robustness-preview" class="banner" role="status"></p>
+          <p class="metadata">Recordings are saved attempts, not independent samples. A case recorded twice still counts as one unique case. Failed and unscored attempts have N/A accuracy.</p>
+        </section>
+        <section class="form-section"><h3><span class="step-number">3</span> Save a snapshot</h3>
+          <div class="form-field"><label for="robustness-id">Report ID <small>optional</small></label><input id="robustness-id" placeholder="Automatic when left blank" maxlength="47" pattern="REPORT-[A-Z0-9][A-Z0-9_\-]{0,39}"><small>Existing reports are preserved. Use a fresh ID or leave blank.</small></div>
+          <p class="metadata">Saves report.md, report.csv, attempts.csv, report.json and checksums.sha256. Sources are checked again before publication. Finish any recording in progress first.</p>
+          <p id="robustness-destination" class="path"></p>
+        </section>
+      </fieldset>
+      <div class="form-footer"><p id="robustness-progress" role="status" aria-live="polite">Choose experiments, then generate the combined report.</p><button id="submit-robustness" type="submit" class="primary">Generate robustness report</button></div>
+    </form>
+    <section class="robustness-saved"><div class="dialog-heading"><h3>Saved combined reports</h3><button id="refresh-robustness-reports" type="button" class="secondary">Refresh saved reports</button></div><div id="robustness-saved-reports"></div></section>
   </dialog>
 </body>
 </html>
