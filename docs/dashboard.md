@@ -1,6 +1,12 @@
 # Local experiment dashboard
 
 The dashboard is a graphical view of your existing SynthDFBench experiments.
+Its Earthy Harmony theme uses mint (`#CBDED3`), sage (`#8BA49A`), sand (`#D2C49E`),
+forest (`#3B6255`) and greige (`#E2DFDA`). The CSS variables at the top of
+`src/synthdfbench/dashboard_assets/style.css` define the palette and darker shades
+for readable text, input borders and keyboard focus. Warning and error states
+keep distinct colors and explicit status text.
+
 EXP-BITFLIP-001 is the first real example, but its ID, four cases, severities,
 tool name and scores are not built into the application. It discovers experiments
 and reads their saved metadata. Future generators, mutators and tools can appear
