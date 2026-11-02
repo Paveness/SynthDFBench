@@ -34,6 +34,18 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--version", action="version", version=__version__)
     root.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"], default="INFO")
     commands = root.add_subparsers(dest="command", required=True)
+    doctor = commands.add_parser("doctor", help="Check Python, dependencies and SQLite capabilities")
+    doctor.add_argument("--require-dbstat", action="store_true", help="Fail if page-aware mutation support is missing")
+    batch = commands.add_parser("batch", help="Generate matching experiments across multiple seeds")
+    batch.add_argument("--config", type=Path)
+    batch.add_argument("--output-dir", type=Path, default=Path("batches"))
+    batch.add_argument("--batch-id")
+    batch.add_argument("--seeds", type=int, nargs="+", required=True)
+    batch.add_argument("--severities", type=float, nargs="+", required=True)
+    reproduce = commands.add_parser("reproduce", help="Regenerate a saved recipe and verify byte-identical evidence")
+    reproduce.add_argument("case_dir", type=Path)
+    reproduce.add_argument("--output-dir", type=Path, default=Path("cases"))
+    reproduce.add_argument("--case-id")
     generate = commands.add_parser("generate", help="Generate and verify one complete case")
     generate.add_argument("--config", type=Path)
     generate.add_argument("--output-dir", type=Path)
@@ -144,7 +156,19 @@ def main(argv: list[str] | None = None) -> int:
     logger.propagate = False
     logger.addHandler(console)
     try:
-        if args.command == "generate":
+        if args.command == "doctor":
+            from .doctor import runtime_status
+            status = runtime_status(require_dbstat=args.require_dbstat)
+            print(json.dumps(status, indent=2))
+            return 0 if status["ready"] else 1
+        elif args.command == "batch":
+            from .reproducibility import generate_batch
+            print(generate_batch(load_config(args.config).run, args.output_dir, seeds=args.seeds,
+                                 severities=args.severities, batch_id=args.batch_id))
+        elif args.command == "reproduce":
+            from .reproducibility import reproduce_case
+            print(reproduce_case(args.case_dir, args.output_dir, case_id=args.case_id))
+        elif args.command == "generate":
             overrides = {
                 key: getattr(args, key)
                 for key in ("output_dir", "seed", "generator", "mutator", "image_builder", "records", "severity")

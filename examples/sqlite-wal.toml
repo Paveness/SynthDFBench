@@ -1,0 +1,18 @@
+output_dir = "../cases"
+
+[run]
+seed = 12345
+severity = 0.5
+
+[run.generator]
+name = "sqlite-chrome-wal"
+
+[run.generator.options]
+records = 100
+transactions = 10
+
+[run.mutator]
+name = "sqlite-wal-tail-truncate"
+
+[run.image_builder]
+name = "zip-bundle"

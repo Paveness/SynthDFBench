@@ -19,10 +19,10 @@ and writes a separate output directory. The builder receives only the mutated
 bundle and writes into the evidence directory. The core computes hashes itself
 and verifies that subsequent stages did not change their inputs.
 
-An ArtifactSet describes a primary file and every supporting file. A future
-SQLite plugin must include relevant WAL/SHM sidecars instead of assuming one
-database file is the entire artifact. The sidecar test only checks file transport;
-its fixture is not a valid WAL.
+An ArtifactSet describes a primary file and every supporting file. The
+sqlite-chrome-wal plugin inventories a valid offline database/WAL pair with
+final committed truth. The ZIP and FAT16 builders transport both files exactly.
+SHM is runtime state and is not generated as forensic evidence by that profile.
 
 The framework does not impose a universal interpretation of severity. Each
 mutator must document its denominator and rounding rule, record actual changes,
@@ -79,9 +79,10 @@ The demo generator uses a fixed epoch; the ZIP builder fixes entry metadata.
 
 A case ID identifies a run, not a content hash. Repeating a recipe creates a
 new ID by default. Manifest timestamps, IDs, and logs are intentionally excluded
-from claims about deterministic evidence bytes. There is no reproduce command yet:
-an implementation should first check plugin versions, replay manifest.config,
-and compare evidence hashes while allowing run metadata to differ.
+from claims about deterministic evidence bytes. The reproduce command checks
+plugin versions, replays manifest.config, and compares clean, mutated, image bytes
+and semantic truth before publication. The batch command publishes a matching
+experiment per seed together with a generation-only index; tool runs remain separate.
 
 The manifest records effective plugin defaults and runtime versions. The supplied
 constraints file records the Python package versions used locally; it does not

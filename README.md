@@ -6,8 +6,13 @@ It currently includes SQLite demo cases, matching control/corrupted experiments,
 CSV evaluation, a defined clean SQLite extraction test, manual tool-run records, combined experiment reports and a local
 browser dashboard.
 
-The project is at the integration MVP stage. Its demo schema and mutations support
-framework development; they are not a general forensic recovery benchmark.
+The working SQLite MVP includes Chrome-style history, offline database/WAL pairs,
+page and WAL mutations, deterministic raw FAT16 images, multi-seed batches and
+verified regeneration. Its declared scoring task is fidelity to generated active
+rows before damage. It does not establish that destroyed bytes are recoverable.
+
+For the current installation, verified results, proposal checklist and remaining
+research work, read [project status and setup](docs/project-status.md).
 
 Source repository: [Paveness/SynthDFBench](https://github.com/Paveness/SynthDFBench)
 (private; access must be granted to collaborators).
@@ -36,6 +41,18 @@ py -m venv .venv
 .venv\Scripts\python.exe -m pytest tests -q
 ~~~
 
+PowerShell setup is also available:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -Test
+.\.venv\Scripts\python.exe -m synthdfbench doctor
+~~~
+
+Page-overwrite and WAL-payload tests need a SQLite build with **DBSTAT**. Check
+with `doctor --require-dbstat`. This machine has a separate **.venv-dbstat**
+environment prepared for the complete suite; use its Python instead of `.venv`.
+See the setup guide before recreating that environment on another machine.
+
 Activation is optional. When your prompt already starts with **(.venv)**, use
 **python** instead of **.venv\Scripts\python.exe** in these commands.
 The installed console command is also available as **.venv\Scripts\synthdfbench.exe**.
@@ -53,6 +70,9 @@ With your environment activated, run from this project folder:
 ~~~cmd
 python -m synthdfbench dashboard
 ~~~
+
+On this prepared Windows checkout, `scripts/dashboard.ps1` chooses `.venv-dbstat`
+when available and opens the dashboard at the project root.
 
 Choose **Create experiment** to select a generator, corruption method, seed,
 plugin options and severity levels. The unchanged control is added automatically;
@@ -338,6 +358,9 @@ cases/CASE-FIRST/
 
 ~~~text
 synthdfbench generate --config examples/demo.toml
+synthdfbench doctor --require-dbstat
+synthdfbench batch --config examples/chrome-fat16.toml --seeds 12345 67890 --severities 0.25 0.5
+synthdfbench reproduce cases/CASE-FIRST --case-id CASE-REPRODUCED
 synthdfbench generate --seed 42 --records 100 --output-dir cases
 synthdfbench experiment --config examples/sqlite-demo-title-bitflip.toml --severities 0.1 0.2
 synthdfbench validate-experiment experiments/EXP-BITFLIP-001
@@ -365,6 +388,11 @@ plugin's options. The manifest records effective options, including defaults.
 ## What is implemented
 
 - A seeded SQLite integration generator and independent RNG seeds per stage.
+- A Chrome-style history generator and an offline WAL generator with final committed semantic truth.
+- WAL tail-transaction truncation, incomplete final frames and targeted payload overwrite.
+- A raw MBR/FAT16 image builder preserving exact flat-bundle filenames and bytes.
+- Atomic multi-seed batch generation, byte-verified reproduction and runtime preflight.
+- A runnable smoke workflow with genuine SQLite observations and archived reports.
 - A SQLite tail-truncation mutation with exact byte/page logging and a zero-severity control.
 - A readable demo title bit-flip mutation with live-record targeting and post-mutation SQL checks.
 - Explicit plugin interfaces and a registry with versioned identities.
@@ -404,18 +432,26 @@ standalone, initially valid SQLite database in rollback mode. WAL/journal
 sidecars are rejected. It models page-aligned tail loss, not a record-loss percentage.
 The **zip-bundle** builder produces a deterministic ZIP container; it is not
 a raw disk image, filesystem image, or E01 implementation.
+The **fat16-image** builder produces a deterministic raw MBR disk image with one
+FAT16 partition. It supports flat bundles and 16–256 MiB volumes, retains WAL
+sidecars and rejects nested paths. It requires no mounting or administrator access.
+See [image construction and external verification](docs/fat16-image.md).
+The **sqlite-chrome-wal** profile and three WAL mutations are described in the
+[WAL guide](docs/sqlite-wal.md). The single-file extractor rejects WAL inputs.
 The **demo-csv** evaluator expects normalized CSV, not an Autopsy-native export.
 
-Each is a replaceable integration example for the relevant teammate.
+The demo plugins remain replaceable integration examples.
 The experiment runner currently handles one seed, one generator, one mutator and
 one builder per invocation, varying severity. It reuses case generation and
 rejects generators that produce different starting evidence for the same settings.
-No FastAPI server, database service, Docker dependency, general external-tool runner
-or reproduce command is included. The bounded **extract-sqlite-urls** command
+No FastAPI server, database service, Docker dependency or general external-tool runner
+is included. **batch** generates multiple matching experiments across seeds;
+**reproduce** checks plugin identities and actual regenerated artifact, image and
+semantic-truth hashes before publishing a new case. The bounded **extract-sqlite-urls** command
 performs only its documented ordinary active-table query; Autopsy remains manual.
 Member 5's `report-robustness` aggregates recorded
-results across compatible experiments/seeds; experiment generation remains one
-seed per invocation. Native Autopsy header support is limited to a single English
+results across compatible experiments/seeds; `experiment` handles one seed and
+`batch` coordinates multiple seeds. Native Autopsy header support is limited to a single English
 web-history table, with explicit field/timestamp settings; real export validation
 is still required.
 
@@ -424,17 +460,16 @@ bytes in the same tested environment. Case IDs, timestamps, logs, and manifests
 vary. Cross-version or cross-platform SQLite byte equality has not been established.
 The case records Python, SQLite, Pydantic, platform, framework, and plugin versions.
 
-## Your next steps as Member 1
+## Next research steps
 
-1. Run the demo and inspect the three shared JSON documents.
-2. Review the version 1.0 contracts with all four teammates before they implement plugins.
-3. Give each teammate the [plugin guide](docs/plugin-guide.md) and a passing example case.
-4. Integrate a real SQLite profile, one mutation operator, one disk-image builder,
-   and one tool-output adapter incrementally, keeping the CLI integration test green.
-5. Use the run records and combined report to inspect experiments, then extend to
-   multiple seeds after integrating a real artifact profile and output adapter.
-6. Use the local dashboard to create experiments, record tool attempts, generate reports and inspect
-   saved work. Consider an API framework when remote or multi-user access is needed.
+1. Run the prepared clean and damaged inputs through Autopsy using a recorded
+   version and consistent settings; archive complete CSV exports and failures.
+2. Check adapter mappings against those actual exports, including timestamps,
+   quotes, missing values and repeated observations.
+3. Generate reports across seeds and severity, reporting execution failures
+   separately from precision/recall/F1 and stating each task's ground-truth limits.
+4. Preserve the experiment packages, exports, tool versions and source revision
+   with the final project report. See [the completion checklist](docs/project-status.md).
 
 Read [architecture decisions](docs/architecture.md) for ownership, reproducibility,
 failure behavior, and schema evolution. Runtime documentation:

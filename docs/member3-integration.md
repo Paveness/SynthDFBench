@@ -9,6 +9,10 @@ The reviewed teammate generator and mutation engine are isolated under
 | `sqlite-chrome-history` | Generate a synthetic Chrome-style `urls`/`visits` database | Generator option: `records`, default 1,000 |
 | `member3-database-truncation` | Remove whole tail pages while retaining page 1 | Fraction of non-header pages, rounded down |
 | `member3-partial-page-overwrite` | Zero one 64-byte live-cell window on each selected data leaf page | Fraction of eligible `urls`/`visits` pages, rounded down |
+| `sqlite-chrome-wal` | Generate an offline database/WAL pair with committed title updates | Options: `records`, `transactions` |
+| `sqlite-wal-tail-truncate` | Remove complete latest committed WAL transactions | Fraction of committed transactions, rounded down |
+| `sqlite-wal-partial-frame` | Leave an incomplete final WAL frame | Fraction of removable final-frame bytes, rounded down |
+| `sqlite-wal-payload-overwrite` | Zero selected table-leaf frame payload windows | Fraction of eligible frames, rounded down; preserve/recompute checksums |
 
 These names keep Member 3's truncation behavior separate from the existing
 `sqlite-tail-truncate`, which rounds upward. Small positive Member 3 severities
@@ -114,24 +118,26 @@ recorded bytes survive Git staging, checkout and source archives. The default LF
 policy remains in place for other text files. The provenance hashes and source
 assertions are unchanged.
 
-### Missing contributed utilities
+### Restored contributed utilities
 
-Four source files listed in `PROVENANCE.json` are currently absent:
+Four source files listed in `PROVENANCE.json` were present locally but untracked
+after the earlier generated-output ignore rule excluded their directory:
 
 - `experiments/__init__.py`
 - `experiments/build_case_catalog.py`
 - `experiments/wal_benchmark.py`
 - `experiments/wal_damage_benchmark.py`
 
-These paths are relative to `src/synthdfbench/contrib/member3/`. Their absence
-remains visible in the existing provenance test. Restore them only from an
-authoritative copy that matches the recorded archive and original-entry hashes,
-then verify the documented import rewrites against the imported hashes.
+These paths are relative to `src/synthdfbench/contrib/member3/`. The 3 November
+2026 completion pass verified every file against its recorded imported SHA-256.
+All 27 imported sources match, including these four utilities. They are included
+in the working copy as source; their algorithms and provenance hashes are unchanged.
 
 The root-generated-output rules in `.gitignore` are anchored to `/cases/`,
 `/experiments/`, `/demo-output/` and `/results/`, allowing nested source packages
-to be tracked. This prevents that exclusion from recurring; it does not restore
-missing files or establish how their historical omission occurred.
+to be tracked. This prevents that exclusion from recurring. Exact byte validation
+establishes the restored contents; it does not establish how their historical
+omission occurred.
 
 Prepared databases, WAL files, generated reports, catalogs, virtual environments
 and caches were excluded. No license file was supplied; the integration asserts
@@ -141,15 +147,14 @@ original ZIP and are not prepopulated by this integration.
 
 ## WAL scope
 
-The WAL parsers, five mutation operators and two fixture builders are retained as
-contributed source. The benchmark utilities listed above are currently missing.
-WAL generation and mutation are not registered framework plugins yet. Available
-module entry points can be invoked using the `synthdfbench.contrib.member3`
-prefix, following the preserved handoff documentation and fresh output
-directories. Examples that require a missing utility cannot currently be run.
+The WAL parsers, mutation operators and two fixture builders remain unchanged as
+contributed source. The benchmark utilities listed above are restored. Framework
+bridges now register one title-update fixture generator and three WAL mutations;
+see [the WAL workflow](sqlite-wal.md). The mixed-transaction fixture remains a
+contributed module entry point under the `synthdfbench.contrib.member3` prefix.
 
-Future WAL bridges must inventory the main database and WAL together, preserve
-offline input pairs, and choose the catalog-linked final committed ground truth.
+The WAL bridges inventory the main database and WAL together, preserve
+offline input pairs, and choose the final committed ground truth.
 `baseline_ground_truth.json` describes the earlier checkpointed state and must not
 be substituted for final committed truth. Original fixture regeneration was
 validated with Python 3.12.14, SQLite 3.53.1 and Faker 40.40.0; byte hashes may
@@ -171,8 +176,9 @@ The original integration record reports checks with Python 3.12.14, SQLite
 ```
 
 That record reports seven integration tests and all 85 contributed tests passing.
-It is historical evidence, not a claim that the current checkout passes every
-check: the four missing-source provenance checks remain unresolved. The tests
+The completion pass reruns these checks against the current working copy using
+the local DBSTAT-capable runtime; see the delivery verification record for the
+current results. The previously missing-source provenance checks pass. The tests
 cover clean semantic truth, deterministic bytes, exact change reconstruction,
 zero controls without DBSTAT discovery, evidence separation, source preservation,
 provenance hashes and pipeline scoring using explicitly synthetic CSV
