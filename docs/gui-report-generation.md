@@ -34,13 +34,27 @@ record one first. Invalid evidence or run records prevent report generation.
 
 ## 3. Click Generate report under Saved reports
 
-Choose **All recorded tools**, or select one recorded tool name. The form shows
-the number of recorded and scored attempts and the destination folder.
+Choose **All recorded tools**, or select one recorded tool name. Under **Test
+cases**, keep the checked cases you want and clear the others. Every case is
+checked on a fresh opening; **Select all** and **Clear selection** help with a
+longer experiment. Changing tools preserves your case choices. The form shows
+selected cases out of the experiment total, matching recorded/scored attempts,
+and the destination folder. At least one selected case must have a matching
+recorded attempt; failed and unscored attempts count. An empty selection or one
+with no matching attempts disables generation.
 
 **Purpose:** choose the report's scope explicitly. This choice is independent of
 the overview's tool-condition filter. Selecting Autopsy includes all recorded
 Autopsy versions and settings, which the existing report service keeps in
-separate comparison groups. All attempts are retained; it does not pick a best run.
+separate comparison groups. Every matching attempt of each selected case is
+retained, including repeat exports; this is case selection, not individual-run
+selection. It does not pick a latest or best run. Selected cases with no attempt
+in a group appear as missing; excluded cases are outside the report scope.
+
+For a corrupted-case-only report, uncheck CONTROL. The warning explains that
+scores are available but change from control is not: the service never imports
+a hidden control from outside your selection. Include CONTROL when you want a
+compatible baseline comparison.
 
 Leave **Report ID** blank to let the framework create a unique ID. Alternatively,
 enter a fresh ID such as `REPORT-AUTOPSY-GUI-001`. Existing IDs cannot be overwritten.
@@ -54,7 +68,11 @@ Click **Generate report** inside the form. A background worker calls the existin
 comparison, writes the output in staging and publishes the complete report.
 
 **Purpose:** reuse the CLI's tested reporting rules while keeping the page usable.
-The GUI introduces no new scoring formula or saved report schema.
+The GUI introduces no new scoring formula. New reports use schema **1.2**, with
+an explicit **case_filter** and the full original experiment manifest retained
+for provenance. Older 1.0/1.1 reports still read as all-case snapshots; reading
+them does not rewrite their files or checksums. Combined robustness reporting
+remains all-case; its new 1.2 contract embeds the updated experiment report.
 
 You may close the form while it runs; follow the status banner. Keep the dashboard
 server running. One report job runs at a time per server. Normal shutdown waits
@@ -67,7 +85,7 @@ an uncertain request.
 
 On success, the report opens automatically if the form is still open. Otherwise,
 click **Read report** in the status banner or Saved reports list. The reader shows
-case, tool/conditions, status, F1 and its change from a compatible control. Expand
+selected case scope, tool/conditions, status, F1 and its change from a compatible control. Expand
 **Tool conditions in this report** to inspect versions, input kinds and settings.
 
 Click **Open reports folder** to locate:
@@ -100,8 +118,13 @@ evaluated F1 of zero. Control differences require compatible known conditions,
 evaluation policy and one eligible scored control; otherwise they are unavailable.
 
 Reports are snapshots of the recorded attempts collected during generation. A run
-saved later is not silently added. The dashboard marks a report as matching the
-current runs or as a saved snapshot; generate a new report after adding attempts.
+saved later is not silently added. The dashboard checks freshness within the
+saved case and tool selection: a new matching attempt of a selected case makes
+it a snapshot, while a new attempt of an excluded case or tool does not. Legacy
+reports continue covering all cases. Integrity checks still validate the entire
+published run folder, so filtering cannot conceal a tampered or foreign record.
+The saved reader, Markdown and CSV state selected/total case counts; JSON keeps
+the explicit filter and full original manifest.
 Generating an incomplete report is useful for progress checks, but does not make
 an unfinished experiment complete.
 
@@ -124,9 +147,12 @@ Generate report form
 | `dashboard_assets/app.js` | Add the entry button and label tool conditions in the existing report reader. |
 | `tests/test_dashboard_reporting.py` | Exercise real report creation, filtering, missing/failed outcomes, preservation, retries and HTTP boundaries. |
 
-`reports.py`, the evaluation algorithms, plugins and saved schemas are unchanged.
-This form saves one experiment report. Member 5's multi-experiment robustness
-report remains a separate CLI feature. External tool execution remains manual.
+`reports.py` owns the shared case/tool filtering rules, also exposed by repeatable
+CLI **--case-id** options. Report models and the two affected schema snapshots
+were updated with backward readers; evaluation algorithms and plugins are
+unchanged. This form saves one experiment report. The **Combined robustness
+report** workflow remains a separate all-case comparison. External tool execution
+remains manual.
 
 ## Check the workflow
 
@@ -136,6 +162,10 @@ report remains a separate CLI feature. External tool execution remains manual.
 4. Select one tool and confirm only that tool's attempts appear, with conditions separate.
 5. Reusing the same report ID must show an error and preserve the original report.
 6. An experiment with no runs must explain why generation is unavailable.
+7. Select only a corrupted case: it includes every matching attempt of that case,
+   no excluded-case rows, and no control delta. Clear selection to confirm the
+   submit button is disabled; select CONTROL as well to restore an eligible
+   comparison. Reopening the form defaults to all cases again.
 
 Automated tests use synthetic test-reader exports and explicitly simulated
 failures. They are framework checks, not new Autopsy benchmark observations.

@@ -2,13 +2,27 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
 
 from .experiment_models import ExperimentManifest
 from .models import CaseID, Contract, EvaluationReport, Severity, Sha256
 from .tool_run_models import RunID, ToolDetails, ToolRun
 
 ReportID = Annotated[str, Field(pattern=r"^REPORT-[A-Z0-9][A-Z0-9_-]{0,39}$")]
+CaseFilter = Annotated[list[CaseID], Field(min_length=1, strict=True)]
+
+
+def select_case_ids(experiment: ExperimentManifest, case_ids: list[str] | None) -> list[str] | None:
+    """Validate an explicit selection and retain the experiment's case order."""
+    if case_ids is None:
+        return None
+    values = TypeAdapter(CaseFilter).validate_python(case_ids, strict=True)
+    if len(values) != len(set(values)):
+        raise ValueError("case selection must contain unique case IDs")
+    known = {case.case_id for case in experiment.cases}
+    if set(values) - known:
+        raise ValueError("case selection contains a case outside the selected experiment")
+    return [case.case_id for case in experiment.cases if case.case_id in values]
 
 
 class ReportGroup(Contract):
@@ -60,7 +74,7 @@ class ReportRow(Contract):
 
 
 class ExperimentReport(Contract):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str
@@ -69,6 +83,7 @@ class ExperimentReport(Contract):
     experiment: ExperimentManifest
     runs_directory: str
     tool_filter: str | None = None
+    case_filter: CaseFilter | None = None
     selection_policy: Literal["all_recorded_attempts"] = "all_recorded_attempts"
     groups: list[ReportGroup] = Field(min_length=1)
     rows: list[ReportRow] = Field(min_length=1)
@@ -78,11 +93,15 @@ class ExperimentReport(Contract):
     def complete_coverage(self) -> Self:
         groups = {group.group_id for group in self.groups}
         cases = {case.case_id: case for case in self.experiment.cases}
+        if self.schema_version != "1.2" and self.case_filter is not None:
+            raise ValueError("case selection requires report schema version 1.2")
+        selection = select_case_ids(self.experiment, self.case_filter)
+        selected = set(cases if selection is None else selection)
         if len(groups) != len(self.groups):
             raise ValueError("report group IDs must be unique")
         seen_runs = set()
         for row in self.rows:
-            if row.group_id not in groups or row.case_id not in cases:
+            if row.group_id not in groups or row.case_id not in selected:
                 raise ValueError("row references an unknown group or case")
             case = cases[row.case_id]
             if (row.role, row.severity) != (case.role, case.severity):
@@ -92,8 +111,15 @@ class ExperimentReport(Contract):
                     raise ValueError("duplicate run ID in report")
                 seen_runs.add(row.run.run_id)
         for group in groups:
-            for case_id in cases:
+            for case_id in selected:
                 rows = [row for row in self.rows if row.group_id == group and row.case_id == case_id]
                 if not rows or (any(row.status == "not_recorded" for row in rows) and len(rows) != 1):
                     raise ValueError("each group needs every case, with no missing row alongside real runs")
+        if self.case_filter is not None:
+            included = {(row.group_id, row.run.run_id): row for row in self.rows if row.run}
+            for row in self.rows:
+                if row.control_run_id is not None:
+                    control = included.get((row.group_id, row.control_run_id))
+                    if control is None or control.role != "control" or control.status != "success" or control.evaluation is None:
+                        raise ValueError("filtered comparisons must reference an included successful scored control")
         return self

@@ -110,6 +110,8 @@ def parser() -> argparse.ArgumentParser:
     report.add_argument("experiment_dir", type=Path)
     report.add_argument("--runs-dir", type=Path, help="Default: results/<experiment-ID>/runs")
     report.add_argument("--tool", help="Filter by tool name (case-insensitive); retain all matching attempts")
+    report.add_argument("--case-id", dest="case_ids", action="append",
+                        help="Include this case; repeat for more cases. Default: all cases; retain every matching attempt")
     report.add_argument("--output-dir", type=Path, help="Default: results/<experiment-ID>/reports")
     report.add_argument("--report-id", help="REPORT- followed by 1-40 uppercase letters, digits, _ or -")
     robustness = commands.add_parser("report-robustness", help="Aggregate verified experiments by tool, mutation and severity")
@@ -205,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Verified {record.run_id}: case={record.case.case_id} status={record.status}")
         elif args.command == "report-experiment":
             print(generate_experiment_report(args.experiment_dir, runs_dir=args.runs_dir,
-                tool=args.tool, output_dir=args.output_dir, report_id=args.report_id))
+                tool=args.tool, output_dir=args.output_dir, report_id=args.report_id, case_ids=args.case_ids))
         elif args.command == "report-robustness":
             from .robustness import generate_robustness_report
             print(generate_robustness_report(args.experiment_dirs, runs_dirs=args.runs_dirs,

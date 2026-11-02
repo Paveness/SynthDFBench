@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Preserve the exact imported bytes recorded in Member 3 provenance.
+src/synthdfbench/contrib/member3/test_scripts/verify_ground_truth.py -text !eol

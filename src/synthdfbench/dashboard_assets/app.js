@@ -247,7 +247,8 @@ function savedReports() {
   if (state.data.saved_reports_error) pane.append(el("div", "panel-body metadata", state.data.saved_reports_error));
   if (!reports.length) pane.append(el("p", "panel-body metadata", "No saved reports found. The live overview above is assembled from recorded runs."));
   reports.forEach(report => {
-    const info = add(el("div"), el("b", "", report.report_id), el("p", "", `${report.status === "current" ? "Matches current runs" : report.status === "snapshot" ? "Saved snapshot · differs from current runs or current runs unavailable" : "Validation failed"} · ${date(report.created_at)}`));
+    const scope = report.selected_case_count === undefined ? "" : ` · ${report.selected_case_count} of ${report.total_case_count} cases`;
+    const info = add(el("div"), el("b", "", report.report_id), el("p", "", `${report.status === "current" ? "Matches current runs within its selection" : report.status === "snapshot" ? "Saved snapshot · selected runs differ or current runs unavailable" : "Validation failed"}${scope} · ${date(report.created_at)}`));
     if (report.error) info.append(el("p", "", report.error));
     const read = button("Read report", () => openReport(report)); read.disabled = report.status === "invalid";
     pane.append(add(el("div", "report-entry"), info, read));
@@ -264,7 +265,14 @@ async function openReport(item, key = state.key) {
   try {
     const report = await api(`/api/report?key=${encodeURIComponent(key)}&report=${encodeURIComponent(item.key)}`);
     if (!$("modal").open || $("modal-title").textContent !== item.report_id) return;
-    const description = el("p", "", `Saved ${date(report.created_at)}. ${item.status === "current" ? "This snapshot matches the runs in the current overview." : "This is a saved snapshot; its run set differs from the overview or current runs could not be validated."}`);
+    const description = el("div", "", `Saved ${date(report.created_at)}. ${item.status === "current" ? "This snapshot matches current runs within its saved case and tool selection." : "This is a saved snapshot; its selected run set differs or current runs could not be validated."}`);
+    const selectedIds = report.case_filter ?? report.experiment.cases.map(entry => entry.case_id);
+    description.append(el("p", "banner", `${selectedIds.length} of ${report.experiment.cases.length} cases selected. Tool filter: ${report.tool_filter || "All recorded tools"}. All matching attempts of selected cases are retained.`),
+      el("p", "details-id", selectedIds.join(", ")),
+      el("p", "metadata", "Excluded cases are outside this report’s scope, not missing attempts. The full experiment manifest is retained as provenance."));
+    if (report.experiment.mode === "corruption" && !report.experiment.cases.some(entry => entry.role === "control" && selectedIds.includes(entry.case_id))) {
+      description.append(el("p", "banner warning", "CONTROL was not selected. Change from control is unavailable; no control outside this report is used."));
+    }
     const table = el("table"), head = el("tr");
     ["CASE / RUN", "TOOL / CONDITIONS", "STATUS", "PRECISION", "RECALL", "F1", "Δ F1"].forEach(h => head.append(el("th", "", h)));
     table.append(add(el("thead"), head)); const body = el("tbody");
@@ -295,7 +303,7 @@ $("help-button").addEventListener("click", () => {
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
    ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. Known Chrome-style cases also offer Run SQLite extraction for the bounded active urls-table method."],
    ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],
-   ["Compare and keep a report", "Choose Generate report under Saved reports. Include all recorded tools or select one, then save a new snapshot. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
+   ["Compare and keep a report", "Choose Generate report under Saved reports. Select test cases and all recorded tools or one tool, then save a new snapshot. Every matching attempt of each selected case is retained. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
   showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. Autopsy and other external tool testing remain manual; the built-in SQLite extraction has a separate review-and-record step. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
 });
 $("close-modal").addEventListener("click", () => $("modal").close());

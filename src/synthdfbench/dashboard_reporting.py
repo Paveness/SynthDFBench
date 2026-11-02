@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import Field, StringConstraints, ValidationError, field_validator
 
 from .dashboard_creation import validation_message
 from .dashboard_data import DashboardStore, child_directory
 from .errors import SynthDFBenchError
 from .models import Contract
-from .report_models import ReportID
+from .report_models import CaseFilter, ReportID, select_case_ids
 from .reports import generate_experiment_report
 
 
@@ -28,6 +29,14 @@ class ReportingRequest(Contract):
     experiment_key: Annotated[str, Field(min_length=1, max_length=100)]
     report_id: ReportID | None = None
     tool: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    case_ids: CaseFilter | None = None
+
+    @field_validator("case_ids")
+    @classmethod
+    def unique_cases(cls, values):
+        if values is not None and len(values) != len(set(values)):
+            raise ValueError("case selection must contain unique case IDs")
+        return sorted(values) if values is not None else None
 
 
 class ReportingJobs:
@@ -50,6 +59,17 @@ class ReportingJobs:
             item = names.setdefault(name.casefold(), {"name": name, "attempts": 0, "scored": 0})
             item["attempts"] += 1
             item["scored"] += row["evaluation"] is not None
+        cases = []
+        for case in data["cases"]:
+            matching = [row for row in rows if row["case_id"] == case["case_id"]]
+            tools = []
+            for name in sorted(names):
+                items = [row for row in matching if row["run"]["tool"]["name"].casefold() == name]
+                tools.append({"name": names[name]["name"], "attempts": len(items),
+                              "scored": sum(row["evaluation"] is not None for row in items)})
+            cases.append({"case_id": case["case_id"], "role": case["role"], "severity": case["severity"],
+                          "attempts": len(matching), "scored": sum(row["evaluation"] is not None for row in matching),
+                          "tools": tools})
         blocked = (f"Experiment validation failed: {data['integrity_error']}"
                    if data["integrity"] != "verified" else
                    f"Run validation failed: {data['run_error']}" if data["run_error"] else
@@ -58,28 +78,32 @@ class ReportingJobs:
                 "case_count": len(data["cases"]), "attempts": len(rows),
                 "scored": sum(row["evaluation"] is not None for row in rows),
                 "tools": [names[name] for name in sorted(names)], "blocked_reason": blocked,
+                "cases": cases, "mode": data["experiment"]["mode"],
                 "output_directory": str(self.store.results_dir / data["experiment"]["experiment_id"] / "reports")}
 
     def latest(self, request_id: str | None = None) -> dict | None:
         with self._lock:
             key = str(UUID(request_id)) if request_id else self._latest
-            return dict(self._jobs[key]) if key in self._jobs else None
+            return deepcopy(self._jobs[key]) if key in self._jobs else None
 
     def start(self, payload: dict) -> dict:
         try:
             request = ReportingRequest.model_validate(payload)
         except ValidationError as error:
             raise ValueError(validation_message(error)) from error
+        if request.case_ids is not None:
+            _, experiment = self.store._experiment(request.experiment_key)
+            select_case_ids(experiment, request.case_ids)
         key = str(request.request_id)
         with self._lock:
             if key in self._jobs:
                 if request != self._requests[key]:
                     raise ReportingConflict("This submission ID was already used for different report choices.")
-                return dict(self._jobs[key])
+                return deepcopy(self._jobs[key])
             if self._latest and self._jobs[self._latest]["status"] == "running":
                 raise ReportingConflict("A report is being generated. Wait for it to finish.")
             job = {"request_id": key, "key": request.experiment_key, "report_id": request.report_id,
-                   "tool": request.tool, "status": "running", "directory": None,
+                   "tool": request.tool, "case_ids": request.case_ids, "status": "running", "directory": None,
                    "message": "Verifying recorded attempts and generating the report…",
                    "started_at": datetime.now(timezone.utc).isoformat(), "finished_at": None}
             self._jobs[key], self._requests[key], self._latest = job, request, key
@@ -89,7 +113,7 @@ class ReportingJobs:
                 del self._jobs[key], self._requests[key]
                 self._latest = None
                 raise
-            return dict(job)
+            return deepcopy(job)
 
     def _locations(self, request):
         root, experiment = self.store._experiment(request.experiment_key)
@@ -108,8 +132,11 @@ class ReportingJobs:
     def _generate(self, key, request):
         try:
             root, runs, output = self._locations(request)
-            destination = self.generate(root, runs_dir=runs, tool=request.tool,
-                                        output_dir=output, report_id=request.report_id)
+            options = {"runs_dir": runs, "tool": request.tool, "output_dir": output,
+                       "report_id": request.report_id}
+            if request.case_ids is not None:
+                options["case_ids"] = request.case_ids
+            destination = self.generate(root, **options)
             result = {"status": "succeeded", "report_id": destination.name, "directory": str(destination),
                       "message": f"Saved {destination.name}: Markdown, CSV, JSON and checksums."}
         except Exception as error:

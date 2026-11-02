@@ -87,15 +87,51 @@ the bridge.
 
 `PROVENANCE.json` beside the contributed source records the SHA-256 hashes of
 both original ZIP archives and original/imported hashes for every imported Python
-file. All 264 entries in Member 3's supplied archive manifest were independently
-checked before import. All 212 case artifact files and all 54 ground-truth
-associations also matched their catalog hashes during the archive audit.
+file. These are hashes of exact bytes, including line endings. The original
+integration record reports that all 264 supplied archive-manifest entries, all
+212 case artifact files and all 54 ground-truth associations matched during the
+archive audit. That historical audit does not establish that every recorded
+source file is present in the current checkout.
 
 The only source transformations are internal absolute import paths and the one
 unittest mock target, prefixed with `synthdfbench.contrib.member3`, plus package
 `__init__.py` files. Algorithms and validation rules are preserved. Both archives
 contain identical copies of the shared generator, semantic-truth and standalone
 verification source. No duplicate copy of those modules was imported.
+
+### Preserve the recorded verifier bytes
+
+The source check on 1 November 2026 found that Git's default LF conversion had
+normalized `test_scripts/verify_ground_truth.py`. Restoring CRLF line endings,
+with no final newline, reproduces its recorded imported SHA-256 exactly:
+`b5e314952f3afe55a0b69ec13db38f8e47c6f109755644f5e606f9dd3e374963`.
+Removing the documented package prefix from that restored file also reproduces
+the recorded original-source SHA-256. The discrepancy was line-ending
+normalization; the Python algorithm was unchanged.
+
+The exact verifier path has a `-text !eol` exception in `.gitattributes` so its
+recorded bytes survive Git staging, checkout and source archives. The default LF
+policy remains in place for other text files. The provenance hashes and source
+assertions are unchanged.
+
+### Missing contributed utilities
+
+Four source files listed in `PROVENANCE.json` are currently absent:
+
+- `experiments/__init__.py`
+- `experiments/build_case_catalog.py`
+- `experiments/wal_benchmark.py`
+- `experiments/wal_damage_benchmark.py`
+
+These paths are relative to `src/synthdfbench/contrib/member3/`. Their absence
+remains visible in the existing provenance test. Restore them only from an
+authoritative copy that matches the recorded archive and original-entry hashes,
+then verify the documented import rewrites against the imported hashes.
+
+The root-generated-output rules in `.gitignore` are anchored to `/cases/`,
+`/experiments/`, `/demo-output/` and `/results/`, allowing nested source packages
+to be tracked. This prevents that exclusion from recurring; it does not restore
+missing files or establish how their historical omission occurred.
 
 Prepared databases, WAL files, generated reports, catalogs, virtual environments
 and caches were excluded. No license file was supplied; the integration asserts
@@ -105,11 +141,12 @@ original ZIP and are not prepopulated by this integration.
 
 ## WAL scope
 
-The WAL parsers, five mutation operators, two fixture builders and benchmark
-utilities are retained as contributed source. WAL generation and mutation are not
-registered framework plugins yet. Their original module entry points can be
-invoked using the `synthdfbench.contrib.member3` prefix, following the preserved
-handoff documentation and fresh output directories.
+The WAL parsers, five mutation operators and two fixture builders are retained as
+contributed source. The benchmark utilities listed above are currently missing.
+WAL generation and mutation are not registered framework plugins yet. Available
+module entry points can be invoked using the `synthdfbench.contrib.member3`
+prefix, following the preserved handoff documentation and fresh output
+directories. Examples that require a missing utility cannot currently be run.
 
 Future WAL bridges must inventory the main database and WAL together, preserve
 offline input pairs, and choose the catalog-linked final committed ground truth.
@@ -124,8 +161,8 @@ recovery rates and should not be used as tool observations for scoring.
 
 ## Verification
 
-The integration was checked with Python 3.12.14, SQLite 3.53.1 (DBSTAT enabled) and
-Faker 40.40.0:
+The original integration record reports checks with Python 3.12.14, SQLite
+3.53.1 (DBSTAT enabled) and Faker 40.40.0:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests.test_member3_integration -q
@@ -133,11 +170,13 @@ Faker 40.40.0:
   -s src/synthdfbench/contrib/member3/test_scripts -p 'test_*.py' -q
 ```
 
-Seven integration tests and all 85 contributed tests passed. The integration tests
+That record reports seven integration tests and all 85 contributed tests passing.
+It is historical evidence, not a claim that the current checkout passes every
+check: the four missing-source provenance checks remain unresolved. The tests
 cover clean semantic truth, deterministic bytes, exact change reconstruction,
 zero controls without DBSTAT discovery, evidence separation, source preservation,
-provenance hashes and pipeline scoring using explicitly synthetic CSV observations.
-Those synthetic CSV checks validate software integration; they do not demonstrate
-forensic tool recovery. The unchanged upstream generator emits a Python
-`ResourceWarning` for its one-shot database hash read when resource warnings are
-enabled.
+provenance hashes and pipeline scoring using explicitly synthetic CSV
+observations. Those synthetic CSV checks validate software integration; they do
+not demonstrate forensic tool recovery. The unchanged upstream generator emits a
+Python `ResourceWarning` for its one-shot database hash read when resource warnings
+are enabled.

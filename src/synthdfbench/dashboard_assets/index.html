@@ -123,8 +123,12 @@
         <section class="form-section"><h3><span class="step-number">1</span> Choose what to include</h3>
           <p id="report-experiment" class="details-id"></p>
           <div class="form-field"><label for="report-tool">Recorded tools</label><select id="report-tool"><option value="">All recorded tools</option></select><small>One tool includes all its recorded versions and settings in separate groups. The overview’s tool-condition filter does not limit this report.</small></div>
+          <div class="report-case-heading"><strong id="report-cases-label">Test cases</strong><div class="actions"><button id="report-select-all" class="secondary" type="button">Select all</button><button id="report-clear-selection" class="secondary" type="button">Clear selection</button></div></div>
+          <div id="report-cases" class="report-case-list" role="group" aria-labelledby="report-cases-label"></div>
+          <p id="report-selection-help" class="metadata"></p>
+          <p id="report-control-warning" class="banner warning" role="status" hidden></p>
           <p id="report-summary" class="banner"></p>
-          <p class="metadata">Failed, partial and unscored attempts are included. Cases without an attempt are shown as missing. Finish any recording already in progress before generating the snapshot.</p>
+          <p class="metadata">Every matching attempt of each selected case is included, including repeats, failed, partial and unscored attempts. Selected cases without an attempt are shown as missing. Finish any recording already in progress before generating the snapshot.</p>
         </section>
         <section class="form-section"><h3><span class="step-number">2</span> Name the snapshot</h3>
           <div class="form-field"><label for="new-report-id">Report ID <small>optional</small></label><input id="new-report-id" placeholder="Automatic when left blank" maxlength="47" pattern="REPORT-[A-Z0-9][A-Z0-9_\-]{0,39}"><small>Use REPORT- followed by uppercase letters, numbers, _ or -. Existing reports are preserved; use a new ID for a new snapshot.</small></div>

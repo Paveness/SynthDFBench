@@ -69,6 +69,9 @@ to save the tool details, outcome, export and optional evaluation. See the
 [GUI recording walkthrough](docs/gui-tool-run-recording.md) for each step and its
 purpose. Choose **Generate report** under **Saved reports** to save a combined
 snapshot and read it immediately; see the [GUI report walkthrough](docs/gui-report-generation.md).
+The report form lets you select test cases and a tool. All cases start selected;
+every matching attempt of each chosen case is retained. Include CONTROL for a
+baseline comparison. The CLI offers the same scope with repeatable `--case-id`.
 Choose **Combined robustness report** in the toolbar to select multiple experiments,
 retain all recordings and save a cross-experiment summary using the existing reporting
 service. See the [GUI robustness walkthrough](docs/gui-robustness-reporting.md).
@@ -100,6 +103,11 @@ and a manual Autopsy SQLite-viewer export.
 For a matching **100-URL control and one truncated Chrome-style database**, follow
 the [Chrome truncation walkthrough](docs/chrome-truncation-test.md) to test both
 with the same Autopsy procedure and record their actual outcomes.
+
+For a matching **100-URL control and one localized partial-page overwrite**, follow
+the [Chrome overwrite walkthrough](docs/chrome-overwrite-test.md). Positive overwrite
+needs a DBSTAT-capable SQLite preparation runtime; the guide explains the local
+environment, physical severity and manual Autopsy recording procedure.
 
 For a second, bounded extraction method, **extract-sqlite-urls** queries the active
 **urls** table from a verified private SQLite copy and preserves a CSV, row journal

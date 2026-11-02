@@ -36,7 +36,8 @@ are ignored. A published `RUN-*` folder without its record causes an error.
 **What happens:** every discovered run in that experiment's run folder is validated
 against the supplied experiment, its case, its archived exports and evaluations.
 The service rejects foreign experiment records, duplicate run IDs, missing files
-and hash mismatches. It validates the folder before applying the tool-name filter.
+and hash mismatches. It validates the whole folder before applying case and
+tool-name output filters. A subset cannot conceal invalid excluded run data.
 
 **Purpose:** prevent a report from silently combining unrelated or damaged results.
 This checks file integrity and associations; the original operator's account of
@@ -58,9 +59,12 @@ group is created when one of these conditions differs.
 be treated as the same test condition. Settings-object key order does not matter;
 list order is preserved. Unknown metadata remains unknown.
 
-Every group includes every generated case. If a group lacks an attempt for a case,
+By default every group includes every generated case. An explicit case selection
+limits coverage to the chosen cases while preserving the complete experiment
+manifest as provenance. If a group lacks an attempt for a selected case,
 the table shows `not_recorded`. That means there is no matching record in this input
 folder; it does not prove that nobody tested the case elsewhere.
+Deselected cases are outside the report scope and are never labelled missing.
 
 ## 4. Present outcomes and scores separately
 
@@ -103,6 +107,10 @@ controls exist, no baseline is silently chosen: all runs remain visible, the del
 is N/A, and the reason is `multiple_matching_controls`. Different scoring policies
 and missing controls similarly leave the comparison unavailable. Unknown tool
 version/settings produce `tool_metadata_unknown`.
+If CONTROL is excluded, it is never imported silently. Scored variants use
+`no_matching_scored_control` with no numeric delta, and the report explains the
+omission. Selecting CONTROL restores comparison only when the existing
+eligibility rules are satisfied.
 
 A partial variant can still have a numeric comparison if it has a valid evaluation;
 its partial status and limitation remain visible. The difference does not turn a
@@ -140,6 +148,29 @@ From the repository folder with `(.venv)` activated, in Windows Command Prompt:
 ```cmd
 python -m synthdfbench report-experiment experiments\EXP-BITFLIP-001 --tool Autopsy --report-id REPORT-AUTOPSY-001
 ```
+
+To select cases, repeat **--case-id**. This retains all matching attempts of each
+chosen case, including repeated, failed, partial and unscored attempts:
+
+```cmd
+python -m synthdfbench report-experiment experiments\EXP-BITFLIP-001 --tool Autopsy --case-id CASE-BITFLIP-001-CONTROL --case-id CASE-BITFLIP-001-M002
+```
+
+Omitting the option means all cases. An explicit selection must be nonempty,
+unique and belong to that experiment. At least one selected case must have a
+matching recorded attempt. No generated evidence or stored run is changed.
+
+New experiment reports use schema **1.2** and record **case_filter** (null means
+all). Versions **1.0/1.1** remain readable as all-case reports, without migration
+or checksum changes. Markdown, CSV and the GUI reader state selected IDs/counts;
+CSV repeats **case_filter_json**, **selected_case_count** and **total_case_count**
+on every row so a detached file retains its scope. Full experiment metadata in
+JSON is provenance, not a claim that excluded cases were measured. The combined
+robustness report remains all-case; its new 1.2 schema embeds this report contract.
+
+Saved report freshness follows the saved case/tool scope. Adding a matching
+selected-case attempt makes it a snapshot; an excluded-case/tool addition does
+not. All published-run integrity checks remain in force.
 
 If that report already exists, inspect it rather than running the same ID again:
 

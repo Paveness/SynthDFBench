@@ -79,7 +79,7 @@ class RobustnessSummary(Contract):
 
 
 class RobustnessReport(Contract):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str

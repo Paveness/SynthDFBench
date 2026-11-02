@@ -120,10 +120,14 @@ class DashboardStore:
                         current = None if data["run_error"] else {
                             row["run"]["run_id"]: row["run_sha256"] for row in (live["rows"] if live else [])
                             if row["run"] and (saved.tool_filter is None
-                                or row["run"]["tool"]["name"].casefold() == saved.tool_filter.casefold())}
+                                or row["run"]["tool"]["name"].casefold() == saved.tool_filter.casefold())
+                                and (saved.case_filter is None or row["case_id"] in saved.case_filter)}
                         previous = {row.run.run_id: row.run_sha256 for row in saved.rows if row.run}
                         item.update(report_id=saved.report_id, created_at=saved.created_at.isoformat(),
-                                    status="current" if previous == current else "snapshot")
+                                    status="current" if previous == current else "snapshot",
+                                    case_filter=saved.case_filter,
+                                    selected_case_count=len(saved.case_filter) if saved.case_filter is not None else len(experiment.cases),
+                                    total_case_count=len(experiment.cases))
                     except (OSError, ValueError, SynthDFBenchError) as error:
                         item["error"] = str(error)
                     data["saved_reports"].append(item)

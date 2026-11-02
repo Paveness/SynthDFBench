@@ -5,11 +5,11 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
-cases/
-experiments/
-demo-output/
+/cases/
+/experiments/
+/demo-output/
 *.log
-results/
+/results/
 
 # Machine-specific secrets and test output
 .env

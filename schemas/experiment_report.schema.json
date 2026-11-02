@@ -1007,6 +1007,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "case_filter": {
+      "anyOf": [
+        {
+          "items": {
+            "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Filter"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -1061,10 +1078,11 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.1",
+      "default": "1.2",
       "enum": [
         "1.0",
-        "1.1"
+        "1.1",
+        "1.2"
       ],
       "title": "Schema Version",
       "type": "string"

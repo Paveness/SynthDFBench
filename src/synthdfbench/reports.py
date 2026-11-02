@@ -17,7 +17,7 @@ from . import __version__
 from .errors import SynthDFBenchError
 from .experiments import validate_experiment
 from .models import EvaluationReport
-from .report_models import ExperimentReport, ReportGroup, ReportID, ReportRow
+from .report_models import ExperimentReport, ReportGroup, ReportID, ReportRow, select_case_ids
 from .storage import read_model, safe_file, sha256, staged_directory, write_json
 from .tool_run_models import ToolRun
 from .tool_runs import validate_tool_run
@@ -44,7 +44,7 @@ def _scoring_key(evaluation: EvaluationReport) -> str:
 
 def collect_experiment_report(
     experiment_dir: Path, *, runs_dir: Path | None = None, tool: str | None = None,
-    report_id: str | None = None,
+    report_id: str | None = None, case_ids: list[str] | None = None,
 ) -> ExperimentReport:
     """Read and validate an experiment and every published run in its runs folder."""
     report_id = TypeAdapter(ReportID).validate_python(report_id if report_id is not None else
@@ -54,6 +54,9 @@ def collect_experiment_report(
         raise ValueError("tool filter must not be empty")
     experiment_dir = experiment_dir.resolve()
     experiment = validate_experiment(experiment_dir)
+    case_filter = select_case_ids(experiment, case_ids)
+    included_cases = [case for case in experiment.cases
+                      if case_filter is None or case.case_id in case_filter]
     experiment_hash = sha256(experiment_dir / "experiment.json")
     runs_dir = (runs_dir if runs_dir is not None else
                 Path("results") / experiment.experiment_id / "runs").resolve()
@@ -84,12 +87,14 @@ def collect_experiment_report(
         if run.run_id in seen_ids:
             raise SynthDFBenchError(f"duplicate run ID in runs directory: {run.run_id}")
         seen_ids.add(run.run_id)
+        if case_filter is not None and run.case.case_id not in case_filter:
+            continue
         if tool is not None and run.tool.name.casefold() != tool.casefold():
             continue
         evaluation = read_model(safe_file(directory, run.evaluation.path), EvaluationReport) if run.evaluation else None
         selected.append((directory.resolve(), before_hash, run, evaluation))
     if not selected:
-        raise SynthDFBenchError("no matching recorded runs; check --tool/--runs-dir or record an attempt first")
+        raise SynthDFBenchError("no matching recorded runs for the selected cases and tool; check --case-id/--tool/--runs-dir or record an attempt first")
 
     groups, rows = [], []
     for index, key in enumerate(sorted({_group_key(item[2]) for item in selected}), 1):
@@ -102,7 +107,7 @@ def collect_experiment_report(
         groups.append(group)
         controls = [item for item in items if cases[item[2].case.case_id].role == "control"
                     and item[2].status == "success" and item[3] is not None]
-        for case in experiment.cases:
+        for case in included_cases:
             attempts = sorted([item for item in items if item[2].case.case_id == case.case_id],
                               key=lambda item: (item[2].recorded_at, item[2].run_id))
             if not attempts:
@@ -130,13 +135,16 @@ def collect_experiment_report(
                     f1_change_from_control=delta, comparison=comparison))
 
     interpretation = [
-        "Every selected recorded attempt is shown. Repeated attempts are neither averaged nor replaced by the latest or best score.",
+        "Every matching recorded attempt within the selected cases and tool filter is shown. Repeated attempts are neither averaged nor replaced by the latest or best score.",
+        "Excluded cases are outside this report's scope, not missing attempts. The full experiment manifest is retained as provenance.",
         "Status describes the observed tool attempt; success does not imply perfect accuracy. Failed, unscored and unrecorded results have no numeric score.",
         "Run metadata is manually reported. File validation checks integrity and linkage, not which evidence an external GUI actually examined. Unknown execution times remain unknown.",
         "This is a snapshot of the supplied runs directory, not a claim that all possible tool attempts have been recorded.",
     ]
     if experiment.mode == "corruption":
         interpretation.append("F1 change is run F1 minus control F1 (score units). It requires known matching tool version/settings/input kind and exactly one successful scored control using the same evaluator version, parameters and matching policy.")
+        if not any(case.role == "control" for case in included_cases):
+            interpretation.append("CONTROL was not selected. Scores are retained, but change from control is unavailable; no control outside this report is used.")
     if (experiment.plugins.generator.name == "sqlite-demo"
             and experiment.plugins.mutator.name == "sqlite-demo-title-bitflip"):
         interpretation.append(
@@ -151,7 +159,8 @@ def collect_experiment_report(
         )
     return ExperimentReport(report_id=report_id, created_at=datetime.now(timezone.utc),
         framework_version=__version__, experiment_directory=str(experiment_dir), experiment_sha256=experiment_hash,
-        experiment=experiment, runs_directory=str(runs_dir), tool_filter=tool, groups=groups, rows=rows,
+        experiment=experiment, runs_directory=str(runs_dir), tool_filter=tool, case_filter=case_filter,
+        groups=groups, rows=rows,
         interpretation=interpretation)
 
 
@@ -171,9 +180,13 @@ def render_markdown(report: ExperimentReport) -> str:
     counts = {status: sum(row.status == status for row in rows)
               for status in ("success", "partial", "failed", "not_recorded")}
     scored = sum(row.evaluation is not None for row in rows)
+    selected_ids = report.case_filter if report.case_filter is not None else [case.case_id for case in report.experiment.cases]
     lines = [f"# Combined experiment report: {report.experiment.experiment_id}", "",
         f"Report: {report.report_id} | Created (UTC): {report.created_at.isoformat()}", "",
         f"Generator: {_cell(report.experiment.plugins.generator.name)} | Mutator: {_cell(report.experiment.plugins.mutator.name)} | Seed: {report.experiment.baseline_config.seed}", "",
+        f"Selected cases: {len(selected_ids)} of {len(report.experiment.cases)}. Tool filter: {_cell(report.tool_filter or 'all recorded tools')}.", "",
+        f"Case IDs: {_cell(', '.join(selected_ids))}", "",
+        "Excluded cases are outside this report's scope. All matching attempts of the selected cases are retained.", "",
         f"Recorded attempts: {sum(row.run is not None for row in rows)}; scored: {scored}; "
         f"success: {counts['success']}; partial: {counts['partial']}; failed: {counts['failed']}; "
         f"case/group combinations without a recorded attempt: {counts['not_recorded']}.", ""]
@@ -228,7 +241,7 @@ def render_markdown(report: ExperimentReport) -> str:
 
 
 def write_csv(path: Path, report: ExperimentReport) -> None:
-    fields = ["experiment_id", "group_id", "tool", "tool_version", "settings_json", "input_kind",
+    fields = ["experiment_id", "case_filter_json", "selected_case_count", "total_case_count", "group_id", "tool", "tool_version", "settings_json", "input_kind",
               "case_id", "role", "severity", "run_id", "status", "scored", "true_positives",
               "false_positives", "false_negatives", "precision", "recall", "f1", "control_run_id",
               "f1_change_from_control", "comparison", "error", "notes", "performed_at", "recorded_at",
@@ -236,12 +249,15 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
               "result_processing", "derived_export", "derived_export_sha256",
               "changed_record_ids", "evaluator", "evaluator_version", "matching_policy"]
     groups = {group.group_id: group for group in report.groups}
+    selected_ids = report.case_filter if report.case_filter is not None else [case.case_id for case in report.experiment.cases]
     with path.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for row in report.rows:
             group, run, evaluation = groups[row.group_id], row.run, row.evaluation
             values = dict(experiment_id=report.experiment.experiment_id, group_id=row.group_id,
+                case_filter_json=_canonical(selected_ids), selected_case_count=len(selected_ids),
+                total_case_count=len(report.experiment.cases),
                 tool=group.tool.name, tool_version=group.tool.version,
                 settings_json=_canonical(group.tool.settings), input_kind=group.input_kind,
                 case_id=row.case_id, role=row.role, severity=row.severity,
@@ -275,8 +291,10 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
 def generate_experiment_report(
     experiment_dir: Path, *, runs_dir: Path | None = None, tool: str | None = None,
     output_dir: Path | None = None, report_id: str | None = None,
+    case_ids: list[str] | None = None,
 ) -> Path:
-    report = collect_experiment_report(experiment_dir, runs_dir=runs_dir, tool=tool, report_id=report_id)
+    report = collect_experiment_report(experiment_dir, runs_dir=runs_dir, tool=tool,
+                                       report_id=report_id, case_ids=case_ids)
     output_dir = (output_dir if output_dir is not None else
                   Path("results") / report.experiment.experiment_id / "reports").resolve()
     if (output_dir.is_relative_to(Path(report.experiment_directory))

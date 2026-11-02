@@ -1,0 +1,19 @@
+# Paired active-urls test: experiment --severities 0.25 adds unchanged control 0.
+# Positive overwrite requires SQLite DBSTAT and Connection.deserialize.
+# Severity is a fraction of eligible urls/visits leaf pages, rounded down;
+# each selected page receives one 64-zero-byte window, not 25% record loss.
+[run]
+seed = 12345
+severity = 0.25
+
+[run.generator]
+name = "sqlite-chrome-history"
+
+[run.generator.options]
+records = 100
+
+[run.mutator]
+name = "member3-partial-page-overwrite"
+
+[run.image_builder]
+name = "zip-bundle"
