@@ -126,6 +126,17 @@ function renderExperiment() {
       el("p", "metadata", task.scope)));
     root.append(taskPanel);
   }
+  if (data.chrome_visits_test) {
+    const task = data.chrome_visits_test, taskPanel = panel(task.task_id, "Individual Chrome visits");
+    taskPanel.append(add(el("div", "panel-body"),
+      el("p", "", `${task.url_count} URL rows → ${task.record_count} expected visits. ${task.purpose}`),
+      el("p", "metadata", `Table: ${task.table}. Export all columns: ${task.columns.join(", ")}.`),
+      el("p", "", `For a complete correct export: TP ${task.record_count}, FP 0, FN 0, precision/recall/F1 1.00. These are conditional expected values; actual outcomes require a recorded export.`),
+      el("p", "metadata", "Use raw integer values: url is a URL row ID; visit_time and visit_duration are microseconds. Empty and uppercase NULL are the declared null values. Severity is not a record-loss rate."),
+      el("p", "metadata", "Export the complete visits table in an external tool, or use Run SQLite extraction for the built-in Python method. Review and record the original export with chrome-visits-csv."),
+      el("p", "metadata", task.scope)));
+    root.append(taskPanel);
+  }
   if (data.run_error) root.append(el("div", "banner error", `Run validation failed. Scores are withheld; this is not a zero score. ${data.run_error}`));
   const runs = rows.filter(row => row.run), scored = runs.filter(row => row.run.metrics !== null);
   const missing = data.cases.filter(c => !runs.some(row => row.case_id === c.case_id)).length;
@@ -301,7 +312,7 @@ $("help-button").addEventListener("click", () => {
   const steps = el("ol");
   [["Create or choose an experiment", "Choose Create experiment for the fixed SQLite extraction test or a recipe with corruption levels. Extraction creates one unchanged case; corruption adds an unchanged control. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
-   ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. Known Chrome-style cases also offer Run SQLite extraction for the bounded active urls-table method."],
+   ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. Eligible Chrome-style cases also offer Run SQLite extraction for the bounded active urls or visits table method."],
    ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],
    ["Compare and keep a report", "Choose Generate report under Saved reports. Select test cases and all recorded tools or one tool, then save a new snapshot. Every matching attempt of each selected case is retained. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
   showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. Autopsy and other external tool testing remain manual; the built-in SQLite extraction has a separate review-and-record step. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));

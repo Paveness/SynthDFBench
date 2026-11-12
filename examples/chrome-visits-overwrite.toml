@@ -1,0 +1,17 @@
+# records counts URL rows; individual visits vary. The control is added automatically.
+# Severity is a fraction of eligible table-leaf pages, not a record-loss rate.
+[run]
+seed = 12345
+severity = 0.25
+
+[run.generator]
+name = "sqlite-chrome-visits"
+
+[run.generator.options]
+records = 100
+
+[run.mutator]
+name = "member3-partial-page-overwrite"
+
+[run.image_builder]
+name = "zip-bundle"

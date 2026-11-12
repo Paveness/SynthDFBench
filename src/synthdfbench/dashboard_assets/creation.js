@@ -15,9 +15,10 @@
     $("seed-help").textContent = extraction() ? "This fixture always contains the same 12 declared rows. Its seed is recorded but does not change the data." : "Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.";
   }
   const kinds = {generator: "Artifact generator", mutator: "Corruption method", image_builder: "Evidence package builder"};
-  const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle"};
+  const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-chrome-visits": "Chrome individual visits", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle"};
   const help = {
     "sqlite-demo": "Creates a demo visits table and its ground truth. This is a synthetic schema, not a real Chrome History profile.",
+    "sqlite-chrome-visits": "Creates Chrome-style URL rows and individual visits, with separate pre-mutation visit ground truth. The records option counts URLs; each URL has a variable number of visits.",
     "zip-bundle": "Packages each case into a ZIP container. This is not a raw disk image or E01 file.",
     "sqlite-demo-title-bitflip": "Changes one bit in a title for a seeded fraction of records, rounded up. Severity 0.2 changes 20% of titles; all rows remain readable. This is a field-value comparison exercise.",
     "sqlite-tail-truncate": "Removes a fraction of SQLite pages after page 1, rounded up. Severity is a page-loss setting, not a record-loss percentage. The database may become unreadable and a forensic tool may fail to export."
@@ -72,9 +73,10 @@
       if (property.type === "boolean") field.checked = Boolean(value);
       else if (value !== undefined) field.value = String(value);
       field.required = schema.required?.includes(name) || name === "records";
-      const label = el("label", "", name === "records" ? "Number of records" : (property.title || readable(name))); label.htmlFor = field.id;
+      const visitURLs = kind === "generator" && plugin.name === "sqlite-chrome-visits";
+      const label = el("label", "", name === "records" ? (visitURLs ? "Number of URL rows" : "Number of records") : (property.title || readable(name))); label.htmlFor = field.id;
       const wrapper = add(el("div", "form-field"), label, field);
-      if (name === "records") wrapper.append(el("small", "", "Records in the original dataset. Every control and corrupted case starts from this same dataset."));
+      if (name === "records") wrapper.append(el("small", "", visitURLs ? "Number of URLs in the original dataset; the number of individual visits varies. Every case starts from the same dataset." : "Records in the original dataset. Every control and corrupted case starts from this same dataset."));
       else if (property.description) wrapper.append(el("small", "", property.description));
       target.append(wrapper); inputs.push({name, property, field});
     });

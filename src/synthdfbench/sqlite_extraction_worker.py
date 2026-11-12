@@ -1,4 +1,4 @@
-"""Standalone stdlib-only worker for one fixed active-urls extraction task.
+"""Standalone stdlib-only worker for fixed active-row extraction tasks.
 
 The runner archives this file and executes that archived copy with Python -I -B.
 It is deliberately independent of case metadata, expected answers and evaluators.
@@ -23,6 +23,18 @@ METHOD_VERSION = "1.0.0"
 PROTOCOL_VERSION = 1
 HEADERS = ("id", "url", "title", "visit_count", "typed_count", "last_visit_time", "hidden")
 QUERY = "SELECT id, url, title, visit_count, typed_count, last_visit_time, hidden FROM urls ORDER BY id"
+VISITS_METHOD_ID = "python-sqlite3-active-visits-v1"
+VISITS_METHOD_NAME = "Python sqlite3 visits extractor"
+VISITS_HEADERS = ("id", "url", "visit_time", "from_visit", "transition", "segment_id", "visit_duration")
+VISITS_QUERY = "SELECT id, url, visit_time, from_visit, transition, segment_id, visit_duration FROM visits ORDER BY id"
+# The runner and dashboard select only these definitions; no SQL or table name
+# comes from a case, a request, or a command-line value.
+METHODS = {
+    "urls": {"id": METHOD_ID, "name": METHOD_NAME, "version": METHOD_VERSION,
+             "table": "urls", "headers": HEADERS, "query": QUERY, "filename": "urls.csv"},
+    "visits": {"id": VISITS_METHOD_ID, "name": VISITS_METHOD_NAME, "version": METHOD_VERSION,
+               "table": "visits", "headers": VISITS_HEADERS, "query": VISITS_QUERY, "filename": "visits.csv"},
+}
 READ_ONLY_CONTROLS = {
     "uri_mode": "ro",
     "immutable": True,
@@ -90,11 +102,13 @@ def _save_result(path: Path, state: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fixed read-only active-urls worker")
+    parser = argparse.ArgumentParser(description="Fixed read-only active-row worker")
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--rows", type=Path, required=True)
     parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument("--method", choices=tuple(METHODS), default="urls")
     args = parser.parse_args(argv)
+    method = METHODS[args.method]
     started = time.perf_counter()
     state = {
         "protocol_version": PROTOCOL_VERSION,
@@ -128,11 +142,11 @@ def main(argv: list[str] | None = None) -> int:
         _save_result(args.result, state)
         stage = "schema"
         tables = connection.execute("PRAGMA main.table_list").fetchall()
-        matches = [row for row in tables if row[0] == "main" and row[1].casefold() == "urls"]
+        matches = [row for row in tables if row[0] == "main" and row[1].casefold() == method["table"]]
         if len(matches) != 1 or matches[0][2] != "table":
-            raise ValueError("urls must be an ordinary table; missing, view and virtual tables are unsupported")
+            raise ValueError(f"{method['table']} must be an ordinary table; missing, view and virtual tables are unsupported")
         stage = "query"
-        cursor = connection.execute(QUERY)
+        cursor = connection.execute(method["query"])
         with args.rows.open("x", encoding="utf-8", newline="\n") as journal:
             stage = "fetch"
             for row in cursor:

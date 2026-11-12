@@ -82,9 +82,13 @@ continuing. Do not use a force push or discard commands as a routine fix.
 
 ## Automatic checks
 
-The existing GitHub Actions workflow runs the unit tests and a generation/validation
-smoke test on Windows and Ubuntu with Python 3.11, 3.12 and 3.13 for pushes and pull
-requests. Check the repository's Actions tab for the actual outcome of each run.
+The GitHub Actions workflow runs runtime diagnostics, framework tests and a
+generation/validation smoke test on Windows and Ubuntu with Python 3.11, 3.12
+and 3.13 for pushes and pull requests. Linux lanes explicitly require DBSTAT and
+working deserialize before running contributed tests. The Linux 3.12 lane also
+runs the full synthetic extraction/recording/report workflow with FAT16 packaging.
+`fail-fast: false` keeps other matrix results visible if one job fails. Check the
+repository's Actions tab for the actual outcome of each run.
 Local passing tests do not by themselves establish that the remote jobs passed.
 
 ## First clone
@@ -92,12 +96,29 @@ Local passing tests do not by themselves establish that the remote jobs passed.
 ```cmd
 git clone https://github.com/Paveness/SynthDFBench.git
 cd SynthDFBench
-py -m venv .venv
+```
+
+Follow [Setup and handover](setup-and-handover.md) to create the standard
+capable `.venv`, then activate and check it:
+
+```cmd
 .venv\Scripts\activate
-python -m pip install -c constraints.txt -e ".[dev,member3]"
+python -m synthdfbench doctor --require-dbstat
 python -m pytest tests -q
 ```
 
 The virtual environment keeps project dependencies separate from other Python
 projects. Follow README.md to generate your own cases and record tool attempts;
 the owner's local experiment/results folders are not included in the clone.
+
+## Full-feature Windows handover
+
+The standard [Setup and handover](setup-and-handover.md) creates one `.venv`
+using the capable interpreter in `.runtime`. Both CLI and GUI use that same
+project environment. Do not commit virtual environments or downloaded runtimes.
+
+A local candidate-source verification includes uncommitted changes; it is not
+a claim that a remote clone contains those changes. Commit/push the reviewed
+files yourself, then inspect the checks for that exact new commit. Existing
+remote failures and newly passing local checks describe different revisions.
+This workflow performs CI checks; it does not deploy a hosted service.

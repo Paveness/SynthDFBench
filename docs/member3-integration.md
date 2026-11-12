@@ -45,7 +45,8 @@ Generate a case into a fresh output directory:
 ```
 
 For overwrite, choose `--mutator member3-partial-page-overwrite`. Both bridges
-support severity zero as an exact byte copy without DBSTAT discovery. Positive
+support severity zero as an exact byte copy without DBSTAT discovery. For a supported separate Windows environment, follow
+[Setup and handover](setup-and-handover.md). Positive
 overwrite fails clearly if DBSTAT is unavailable; it never guesses page ownership.
 
 ## Semantic contract and audit data
@@ -114,24 +115,27 @@ recorded bytes survive Git staging, checkout and source archives. The default LF
 policy remains in place for other text files. The provenance hashes and source
 assertions are unchanged.
 
-### Missing contributed utilities
+### Restored contributed utilities
 
-Four source files listed in `PROVENANCE.json` are currently absent:
+The four previously absent source files are restored:
 
 - `experiments/__init__.py`
 - `experiments/build_case_catalog.py`
 - `experiments/wal_benchmark.py`
 - `experiments/wal_damage_benchmark.py`
 
-These paths are relative to `src/synthdfbench/contrib/member3/`. Their absence
-remains visible in the existing provenance test. Restore them only from an
-authoritative copy that matches the recorded archive and original-entry hashes,
-then verify the documented import rewrites against the imported hashes.
+Paths are relative to `src/synthdfbench/contrib/member3/`. Recovery copies were
+selected from the repository's existing `codex/complete-working-mvp` commit
+`74c7a66831e763e1a4337bcbb0de8d80d23498ac`; all four exactly match their already
+recorded `imported_sha256` values. The original extracted Member 3 handoff also
+matches the recorded source sizes/hashes. Only the previously documented import
+prefix distinguishes original and integrated source. `PROVENANCE.json` and its
+expected hashes remain unchanged. All 27 imported entries are present.
 
 The root-generated-output rules in `.gitignore` are anchored to `/cases/`,
-`/experiments/`, `/demo-output/` and `/results/`, allowing nested source packages
-to be tracked. This prevents that exclusion from recurring; it does not restore
-missing files or establish how their historical omission occurred.
+`/experiments/`, `/demo-output/` and `/results/`, allowing nested contributed
+source packages to be tracked. Recovered utility bytes are preserved through
+Git and package-distribution checks; no assertion was removed to hide missing code.
 
 Prepared databases, WAL files, generated reports, catalogs, virtual environments
 and caches were excluded. No license file was supplied; the integration asserts
@@ -141,12 +145,12 @@ original ZIP and are not prepopulated by this integration.
 
 ## WAL scope
 
-The WAL parsers, five mutation operators and two fixture builders are retained as
-contributed source. The benchmark utilities listed above are currently missing.
+The WAL parsers, five mutation operators, two fixture builders and restored
+benchmark utilities are retained as contributed source.
 WAL generation and mutation are not registered framework plugins yet. Available
 module entry points can be invoked using the `synthdfbench.contrib.member3`
 prefix, following the preserved handoff documentation and fresh output
-directories. Examples that require a missing utility cannot currently be run.
+directories. These remain module-level utilities rather than GUI/CLI plugins.
 
 Future WAL bridges must inventory the main database and WAL together, preserve
 offline input pairs, and choose the catalog-linked final committed ground truth.
@@ -172,7 +176,8 @@ The original integration record reports checks with Python 3.12.14, SQLite
 
 That record reports seven integration tests and all 85 contributed tests passing.
 It is historical evidence, not a claim that the current checkout passes every
-check: the four missing-source provenance checks remain unresolved. The tests
+check. Run the commands above against the current checkout; source recovery
+resolves the four missing-file checks without changing their expected hashes. The tests
 cover clean semantic truth, deterministic bytes, exact change reconstruction,
 zero controls without DBSTAT discovery, evidence separation, source preservation,
 provenance hashes and pipeline scoring using explicitly synthetic CSV

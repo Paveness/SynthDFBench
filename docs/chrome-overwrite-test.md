@@ -37,26 +37,31 @@ submitted mutated file is an unchanged clean copy. Use the **mutated** file for
 both tool attempts; the word describes its pipeline location, including control.
 
 This plugin needs SQLite's **DBSTAT** module and Python's
-**Connection.deserialize**. The normal project `.venv` has Python **3.12.0** and
-SQLite **3.42.0**, with deserialize but without DBSTAT. It can validate, display,
-record and evaluate these saved cases; it cannot generate the positive overwrite.
-DBSTAT is a SQLite build feature, not a switch that enabling an ingest module
-will fix. See SQLite's official [DBSTAT documentation](https://sqlite.org/dbstat.html).
-
-For this local preparation, a separate ignored environment is available at
-**.pipeline/20261030-chrome-overwrite-pilot-9f8a/prep-runtime/**. It uses an existing
-bundled Python **3.12.14** / SQLite **3.53.1** with DBSTAT, and links this checkout's
-source and unchanged original environment packages: Pydantic **2.13.5**, Faker
-**40.40.0**. It neither replaces the normal `.venv` nor changes the operator.
-This is a machine-local environment, not a portable or independently installed
-dependency bundle; moving/deleting the linked checkout, original `.venv` or
-bundled interpreter breaks it.
-
-Only when creating this pair for the first time, the local **Command Prompt**
-generation command is:
+**Connection.deserialize**. The standard project **.venv** is built from the
+capable interpreter in **.runtime** and runs all integrated components. Follow
+[Setup and handover](setup-and-handover.md) when installing on another machine.
+The selected Astral CPython **3.12.14** build uses SQLite **3.53.1**; verify actual
+capabilities before positive overwrite generation:
 
 ~~~cmd
-.pipeline\20261030-chrome-overwrite-pilot-9f8a\prep-runtime\Scripts\python.exe -m synthdfbench experiment --config examples/chrome-overwrite.toml --severities 0.25 --experiment-id EXP-CHROME-OVERWRITE-001
+.venv\Scripts\python.exe -m synthdfbench doctor --require-dbstat
+~~~
+
+The original Python **3.12.0** / SQLite **3.42.0** environment lacked DBSTAT.
+That describes the old installation, not a permanent property of the `.venv`
+folder name. Standardisation preserves recoverable environment backups and
+leaves saved evidence, runtime metadata and observations unchanged. DBSTAT is a
+SQLite build feature; enabling an Autopsy ingest module does not add it. See
+SQLite's official [DBSTAT documentation](https://sqlite.org/dbstat.html).
+
+The older `.pipeline/20261030-chrome-overwrite-pilot-9f8a/prep-runtime/` remains a
+historical machine-local preparation environment that links the original source
+and packages. It is not the handover installation and need not be copied.
+
+Only when creating this pair for the first time, generate with:
+
+~~~cmd
+.venv\Scripts\python.exe -m synthdfbench experiment --config examples/chrome-overwrite.toml --severities 0.25 --experiment-id EXP-CHROME-OVERWRITE-001
 ~~~
 
 For a later repeat, use a fresh experiment ID and update every case/result path.

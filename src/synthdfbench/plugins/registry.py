@@ -47,7 +47,9 @@ class Registry:
 
 
 def default_registry() -> Registry:
+    from .fat16_image import Fat16ImageBuilder
     from .sqlite_extraction import SQLiteExtractionGenerator, SQLiteExtractionEvaluator
+    from .chrome_visits import SQLiteChromeVisitsGenerator, ChromeVisitsCSVEvaluator
     from .builtin import DemoCSVEvaluator, NoOpMutator, SQLiteDemoGenerator, ZipBundleBuilder
     from .sqlite_tail_truncate import SQLiteTailTruncationMutator
     from .sqlite_demo_title_bitflip import SQLiteDemoTitleBitFlipMutator
@@ -61,14 +63,17 @@ def default_registry() -> Registry:
     registry.register("generator", SQLiteDemoGenerator())
     registry.register("generator", SQLiteExtractionGenerator())
     registry.register("generator", SQLiteChromeHistoryGenerator())
+    registry.register("generator", SQLiteChromeVisitsGenerator())
     registry.register("mutator", NoOpMutator())
     registry.register("mutator", SQLiteTailTruncationMutator())
     registry.register("mutator", SQLiteDemoTitleBitFlipMutator())
     registry.register("mutator", Member3DatabaseTruncationMutator())
     registry.register("mutator", Member3PartialPageOverwriteMutator())
     registry.register("image_builder", ZipBundleBuilder())
+    registry.register("image_builder", Fat16ImageBuilder())
     registry.register("evaluator", DemoCSVEvaluator())
     registry.register("evaluator", SQLiteExtractionEvaluator())
+    registry.register("evaluator", ChromeVisitsCSVEvaluator())
     registry.register("evaluator", GenericCSVEvaluator())
     registry.register("evaluator", AutopsyCSVEvaluator())
     return registry

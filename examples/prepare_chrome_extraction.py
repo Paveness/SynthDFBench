@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sqlite3
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -47,9 +48,17 @@ def _plain_path(path: Path) -> Path:
     """Check existing ancestors before resolving, so aliases cannot hide links."""
     absolute = path.absolute()
     for cursor in (absolute, *absolute.parents):
-        if cursor.is_symlink() or (
-            hasattr(cursor, "is_junction") and cursor.is_junction()
-        ):
+        try:
+            metadata = cursor.lstat()
+        except FileNotFoundError:
+            # A new output path need not exist; existing ancestors still matter.
+            continue
+        # Windows exposes this reparse tag before Path.is_junction was added
+        # in Python 3.12. Inspect it before resolve() can hide a junction alias.
+        junction = getattr(metadata, "st_reparse_tag", 0) == getattr(
+            stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003,
+        )
+        if stat.S_ISLNK(metadata.st_mode) or junction:
             raise SynthDFBenchError(f"symlinks/junctions are not permitted: {cursor}")
     return absolute.resolve()
 

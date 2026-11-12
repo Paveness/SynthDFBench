@@ -31,8 +31,9 @@ rejects nonzero severity to avoid silently mislabeling an experiment.
 
 ## Contract design
 
-The Python models in **models.py** are the source of truth. Every document has
-schema_version 1.0. Unknown fields are rejected. The **schemas** command exports
+The Python models are the source of truth. Core case and evaluation documents
+use version 1.0. Experiment and robustness report contracts currently emit 1.2
+and accept their documented legacy versions. Unknown fields are rejected. The **schemas** command exports
 JSON Schema Draft 2020-12 files for team members using other languages or tools.
 Update those files alongside model changes; a test catches schema drift.
 
@@ -79,9 +80,12 @@ The demo generator uses a fixed epoch; the ZIP builder fixes entry metadata.
 
 A case ID identifies a run, not a content hash. Repeating a recipe creates a
 new ID by default. Manifest timestamps, IDs, and logs are intentionally excluded
-from claims about deterministic evidence bytes. There is no reproduce command yet:
-an implementation should first check plugin versions, replay manifest.config,
-and compare evidence hashes while allowing run metadata to differ.
+from claims about deterministic evidence bytes. The **reproduce** command calls
+**reproduce_case** to replay manifest.config with matching registered plugin
+identities. It publishes a new case only after clean, mutated and evidence bundle
+hashes and semantic truth agree. IDs, timestamps and logs may differ. A runtime
+that produces different evidence bytes fails verification; byte equality across
+runtimes is not promised.
 
 The manifest records effective plugin defaults and runtime versions. The supplied
 constraints file records the Python package versions used locally; it does not
@@ -144,3 +148,13 @@ plugins and never become import paths. If the team later ships plugins as
 separate distributions, add opt-in discovery via
 [Python package entry points](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/).
 
+
+## Registered filesystem-image packaging
+
+`fat16-image` is an optional implementation of the existing ImageBuilder contract.
+It receives only the mutated bundle and writes one raw MBR/FAT16 image; the core
+still owns IDs, manifests, hashes and publication. `zip-bundle` remains the default.
+The image is allocated-file packaging, not a full OS image, acquisition or recovery
+method. See [FAT16 images](fat16-image.md) for its size/name limits and independent
+filesystem verification. The standalone Member 4 repository format is not imported
+as a second core case repository.

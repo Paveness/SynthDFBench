@@ -96,6 +96,16 @@ class DashboardStore:
                 "artifact_file": str(safe_file(root, case.artifact_path)),
                 "evidence_file": str(safe_file(root, case.evidence_path)),
                 "artifact_format": manifest.mutated.format})
+            if experiment.plugins.generator.name == "sqlite-chrome-visits":
+                from .plugins.chrome_visits import test_description
+                try:
+                    description = test_description(truth, manifest.config.generator.options.get("records"))
+                    if "chrome_visits_test" in data and data["chrome_visits_test"] != description:
+                        raise SynthDFBenchError("Chrome visit task descriptions differ across cases")
+                    data["chrome_visits_test"] = description
+                except (TypeError, ValueError, SynthDFBenchError) as error:
+                    data.update(integrity="invalid", integrity_error=str(error), cases=[])
+                    return data
         try:
             runs = self._runs_root(experiment.experiment_id)
             candidates = [] if not runs.is_dir() else [path for path in runs.iterdir()
