@@ -60,13 +60,13 @@
   </dialog>
   <dialog id="extraction-dialog" aria-labelledby="extraction-title">
     <div class="dialog-heading"><div><span class="eyebrow">BOUNDED ACTIVE-ROW QUERY</span><h2 id="extraction-title">Run SQLite extraction</h2></div><button id="close-extraction" class="secondary" type="button">Close</button></div>
-    <p class="metadata">Run the existing Python sqlite3 extractor on this case’s verified mutated artifact, including an unchanged control. It queries the active urls table using a private copy. This action creates an extraction attempt; review, recording and optional scoring follow separately.</p>
+    <p class="metadata">Run the Python sqlite3 extractor on this case’s verified mutated artifact, including an unchanged control. The case determines which active table is queried in a private copy. This action creates an extraction attempt; review, recording and optional scoring follow separately.</p>
     <p id="extraction-context" class="details-id"></p>
     <div id="extraction-error" class="banner error" role="alert" hidden></div>
     <section id="extraction-preview" class="creation-preview"><p id="extraction-method"></p><small>Captured input and declared digest</small><p id="extraction-input" class="path"></p><small>Fresh output folder</small><p id="extraction-output" class="path"></p></section>
     <form id="extraction-form"><fieldset id="extraction-fields" class="form-section"><div class="form-field"><label for="extraction-timeout">Execution timeout (seconds)</label><input id="extraction-timeout" type="number" min="0.001" max="300" step="any" value="30" required><small>Greater than 0 and at most 300. Complete rows and errors are preserved if querying stops. Closing this dialog does not cancel a running extraction.</small></div></fieldset><div class="form-footer"><p id="extraction-progress" role="status" aria-live="polite"></p><button id="submit-extraction" type="submit" class="primary">Run SQLite extraction</button></div></form>
     <section id="extraction-result" class="form-section" hidden></section>
-    <p class="metadata">Scope: ordinary active urls-table querying only. No deleted-row recovery, carving or repair. Autopsy and other external tools remain manual. Retries are protected only for this running dashboard session.</p>
+    <p class="metadata">Scope: ordinary active-table querying only. No deleted-row recovery, carving or repair. Autopsy and other external tools remain manual. Retries are protected only for this running dashboard session.</p>
   </dialog>
   <dialog id="record-dialog" aria-labelledby="record-title">
     <div class="dialog-heading"><div><span class="eyebrow">MANUAL TOOL OBSERVATION</span><h2 id="record-title">Record a tool run</h2></div><button id="close-record" class="secondary" type="button">Close</button></div>

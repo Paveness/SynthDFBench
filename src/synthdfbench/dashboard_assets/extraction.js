@@ -48,6 +48,7 @@
     area.replaceChildren(); area.hidden = false;
     area.append(el("h3", "", `${job.case_id} · ${job.attempt_id}`),
       el("p", "", job.message));
+    if (job.method) area.append(el("p", "metadata", `Method: ${job.method.name} ${job.method.version}. Table: ${job.method.table}.`));
     if (job.status === "running") return;
     area.append(el("p", "metadata", `Outcome: ${job.extraction_status || "unverified"}. Complete rows: ${job.row_count ?? "N/A"}. CSV: ${job.csv_available ? "original export available" : "none"}.`));
     if (job.errors.length) area.append(add(el("details"), el("summary", "", "Original execution errors"), el("pre", "", JSON.stringify(job.errors, null, 2))));
@@ -157,7 +158,9 @@
       $("extraction-context").textContent = `${options.experiment_id} / ${options.case_id}`;
       $("extraction-input").textContent = `${options.input.path}\nSHA-256: ${options.input.sha256}`;
       $("extraction-output").textContent = `${options.output_directory} / <fresh EXTRACT ID>`;
-      $("extraction-method").textContent = `${options.method.name} ${options.method.version}. ${options.method.scope}`;
+      $("extraction-method").textContent = options.method
+        ? `${options.method.name} ${options.method.version}. ${options.method.scope}`
+        : "No SQLite extraction method is available for this case.";
       $("extraction-timeout").value = options.timeout_seconds;
       $("extraction-timeout").max = options.max_timeout_seconds;
       $("submit-extraction").disabled = busy || !options.eligible;
@@ -176,7 +179,7 @@
     api(`/api/extraction-options?key=${encodeURIComponent(key)}&case_id=${encodeURIComponent(caseId)}`).then(options => {
       if (!area.isConnected) return;
       action.disabled = !options.eligible;
-      hint.textContent = options.eligible ? "Query this case’s active Chrome-style urls table. Review and recording follow separately." : options.reason;
+      hint.textContent = options.eligible ? `Query this case’s active ${options.method?.table || "selected"} table. Review and recording follow separately.` : options.reason;
     }).catch(failure => { if (area.isConnected) hint.textContent = failure.message; });
     return area;
   };

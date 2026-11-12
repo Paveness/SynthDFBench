@@ -12,6 +12,7 @@
   const form = $("record-form"), dialog = $("record-dialog");
   const help = {
     "sqlite-extraction-csv": "Fixed SQLITE-ACTIVE-ROWS-001 test. Export the complete extraction_records table as UTF-8 CSV. Checks every field, significant spaces and leading-zero IDs; no options needed.",
+    "chrome-visits-csv": "Export the complete visits table as UTF-8 CSV with id, url, visit_time, from_visit, transition, segment_id and visit_duration. Keep raw integers; empty and uppercase NULL are the declared null values. All seven columns are scored; no options needed.",
     "demo-csv": "For our SQLite demo exports: requires record_id and every ground-truth field. Use this for the original BITFLIP experiment.",
     "generic-csv": "Compare a CSV using explicit column mappings, matching fields and timestamp settings. Configure options to match the export.",
     "autopsy-csv": "For a single English web-history CSV table. Configure its identity fields, columns and timestamp formats. This does not launch Autopsy or automatically support every Autopsy export."
@@ -201,10 +202,10 @@
     const captured = observation ? {
       key: observation.context.key,
       experiment: {experiment_id: observation.context.experiment_id},
-      cases: [observation.context.case], extraction_test: null
+      cases: [observation.context.case], extraction_test: null, chrome_visits_test: null
     } : state.key === key && state.data ? {
       key, experiment: state.data.experiment, cases: state.data.cases,
-      extraction_test: state.data.extraction_test
+      extraction_test: state.data.extraction_test, chrome_visits_test: state.data.chrome_visits_test
     } : null;
     if (!captured || captured.key !== key || !captured.cases.some(item => item.case_id === caseId)
         || (observation && (observation.recording.experiment_key !== key || observation.recording.case_id !== caseId))) {
@@ -219,6 +220,7 @@
     prepared = observation ? JSON.parse(JSON.stringify(observation)) : null;
     $("record-prepared-files").hidden = !prepared;
     for (const id of ["record-export-picker", "record-normalization-field", "record-attachment-picker"]) $(id).hidden = !!prepared;
+    if (captured.chrome_visits_test) $("record-normalization-field").hidden = true;
     $("record-introduction").textContent = prepared
       ? "Review the verified SQLite extraction observation and original files. Save tool run explicitly records this supervised observation; evaluation is optional."
       : "Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.";
@@ -256,7 +258,7 @@
         const option = el("option", "", `${plugin.name} · ${plugin.version}`); option.value = plugin.name; $("record-evaluator").append(option);
       });
       // Use the captured case context even if dashboard navigation changes.
-      $("record-evaluator").value = prepared?.recording.evaluator?.name || captured.extraction_test?.evaluator || "";
+      $("record-evaluator").value = prepared ? (prepared.recording.evaluator?.name || "") : (captured.chrome_visits_test?.evaluator || captured.extraction_test?.evaluator || "");
       $("record-options").value = JSON.stringify(prepared?.recording.evaluator?.options || {}, null, 2);
       $("record-destination").textContent = `${catalog.results_dir} / ${captured.experiment.experiment_id} / runs / <run ID>`;
       inputPreview(); outcomeChoice();

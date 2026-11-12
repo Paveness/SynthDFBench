@@ -1,4 +1,4 @@
-"""Bounded active-urls extraction, separate from recording and evaluation."""
+"""Bounded active-row extraction, separate from recording and evaluation."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from uuid import uuid4
 
 from .errors import SynthDFBenchError
 from .sqlite_extraction_worker import (
-    HEADERS, METHOD_ID, METHOD_NAME, METHOD_VERSION, PROTOCOL_VERSION, QUERY,
+    HEADERS, METHOD_ID, METHOD_NAME, METHOD_VERSION, METHODS, PROTOCOL_VERSION, QUERY,
     READ_ONLY_CONTROLS, error_details, runtime_info, utc_now, validate_row,
 )
 from .storage import sha256, staged_directory, write_json
@@ -140,16 +140,16 @@ def _read_worker_result(path: Path) -> tuple[dict | None, list[dict]]:
         return None, [error_details(exc, "worker_protocol")]
 
 
-def _parse_journal(root: Path) -> tuple[dict, list[dict]]:
+def _parse_journal(root: Path, *, headers=HEADERS, filename="urls.csv") -> tuple[dict, list[dict]]:
     journal = root / "rows.jsonl"
     if not journal.exists():
         journal.touch(exist_ok=False)
     summary = {"complete_rows": 0, "malformed_frames": [], "incomplete_trailing_frame": False,
                "incomplete_trailing_bytes": 0}
     errors = []
-    with journal.open("rb") as incoming, (root / "urls.csv").open("x", encoding="utf-8", newline="") as outgoing:
+    with journal.open("rb") as incoming, (root / filename).open("x", encoding="utf-8", newline="") as outgoing:
         writer = csv.writer(outgoing)
-        writer.writerow(HEADERS)
+        writer.writerow(headers)
         for number, line in enumerate(incoming, 1):
             if not line.endswith(b"\n"):
                 summary["incomplete_trailing_frame"] = True
@@ -187,15 +187,16 @@ def _payload_hashes(root: Path) -> dict:
             for path in sorted(root.rglob("*")) if path.is_file()}
 
 
-def extract_sqlite_urls(
+def _extract_sqlite(
     database_path: Path, output_dir: Path, *, attempt_id: str | None = None,
-    expected_sha256: str | None = None, timeout_seconds: float = 30.0,
+    expected_sha256: str | None = None, timeout_seconds: float = 30.0, method_key: str,
 ) -> SQLiteExtractionResult:
     """Extract one standalone database, publishing outcomes but never scores.
 
     Request/safety/preservation errors raise and publish no attempt. Query and
     worker failures publish diagnostics and any complete observed rows instead.
     """
+    method = METHODS[method_key]
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not (
         math.isfinite(timeout_seconds) and 0 < timeout_seconds <= 300
     ):
@@ -239,6 +240,8 @@ def extract_sqlite_urls(
             result_file = work / "worker-result.json"
             command = [sys.executable, "-I", "-B", str(worker_source), "--database", str(copied),
                        "--rows", str((root / "rows.jsonl").resolve()), "--result", str(result_file)]
+            if method_key != "urls":
+                command.extend(["--method", method_key])
             worker_started_at = utc_now()
             worker_started = time.perf_counter()
             exit_code = None
@@ -271,7 +274,7 @@ def extract_sqlite_urls(
             _unchanged(copy_before, copy_after, "isolated input copy")
             worker_result, protocol_errors = _read_worker_result(result_file)
             errors.extend(protocol_errors)
-            journal, journal_errors = _parse_journal(root)
+            journal, journal_errors = _parse_journal(root, headers=method["headers"], filename=method["filename"])
             errors.extend(journal_errors)
             worker_result = worker_result or {}
             if worker_result.get("error") is not None:
@@ -300,13 +303,13 @@ def extract_sqlite_urls(
                 "success" if success else "partial" if row_count else "failed"
             )
             if status == "failed":
-                (root / "urls.csv").unlink()
+                (root / method["filename"]).unlink()
             runtime = worker_result.get("runtime")
             runtime_source = "worker" if isinstance(runtime, dict) else "parent_same_interpreter"
             if runtime_source != "worker":
                 runtime = runtime_info()
             settings = {
-                "method_id": METHOD_ID, "query": QUERY, "headers": list(HEADERS), "runtime": runtime,
+                "method_id": method["id"], "query": method["query"], "headers": list(method["headers"]), "runtime": runtime,
                 "read_only_controls": dict(READ_ONLY_CONTROLS), "timeout_seconds": timeout_seconds,
                 "serialization": {"csv_encoding": "utf-8", "csv_dialect": "excel", "csv_newline": "CRLF",
                                   "null": "empty field", "unsupported_blob_or_nonfinite": "error",
@@ -316,12 +319,12 @@ def extract_sqlite_urls(
                                    "files": {name: entry["sha256"] for name, entry in implementation["files"].items()}},
             }
             diagnostics = {
-                "schema_version": "1.0", "method": {"id": METHOD_ID, "version": METHOD_VERSION},
+                "schema_version": "1.0", "method": {"id": method["id"], "version": method["version"]},
                 "attempt_id": attempt_id, "status": status, "row_count": row_count,
                 "input": {"path": str(source), "expected_sha256": expected_sha256,
                           **_provenance(source_before, source_after)},
                 "isolated_copy": _provenance(copy_before, copy_after),
-                "tool": {"name": METHOD_NAME, "version": METHOD_VERSION, "settings": settings},
+                "tool": {"name": method["name"], "version": method["version"], "settings": settings},
                 "implementation": implementation,
                 "worker": {"exit_code": exit_code, "timed_out": timed_out, "interrupted": interrupted,
                            "completed": completed, "reported_row_count": reported_count,
@@ -337,7 +340,7 @@ def extract_sqlite_urls(
                            "scope": "through extraction and preservation checks; publication excluded"},
                 "errors": errors, "outputs": _payload_hashes(root),
                 "qualifications": [
-                    "Active ordinary urls-table query only; no deleted-row recovery, carving or repair.",
+                    f"Active ordinary {method['table']}-table query only; no deleted-row recovery, carving or repair.",
                     "Ground truth and expected records are not provided to the extraction service or worker.",
                     "Complete rows are preserved without truth-based filtering or deduplication.",
                     "Execution status is separate from accuracy; this attempt is neither a ToolRun nor a score.",
@@ -354,5 +357,23 @@ def extract_sqlite_urls(
     for error in errors:
         logger.warning("%s: %s", error["stage"], error["message"])
     return SQLiteExtractionResult(directory=destination, status=status,
-                                  csv_path=destination / "urls.csv" if status != "failed" else None,
+                                  csv_path=destination / method["filename"] if status != "failed" else None,
                                   diagnostics_path=destination / "execution.json", row_count=row_count)
+
+
+def extract_sqlite_urls(
+    database_path: Path, output_dir: Path, *, attempt_id: str | None = None,
+    expected_sha256: str | None = None, timeout_seconds: float = 30.0,
+) -> SQLiteExtractionResult:
+    """Extract the fixed active-URLs query using the bounded worker."""
+    return _extract_sqlite(database_path, output_dir, attempt_id=attempt_id,
+                           expected_sha256=expected_sha256, timeout_seconds=timeout_seconds, method_key="urls")
+
+
+def extract_sqlite_visits(
+    database_path: Path, output_dir: Path, *, attempt_id: str | None = None,
+    expected_sha256: str | None = None, timeout_seconds: float = 30.0,
+) -> SQLiteExtractionResult:
+    """Extract the fixed active-visits query using the same bounded worker."""
+    return _extract_sqlite(database_path, output_dir, attempt_id=attempt_id,
+                           expected_sha256=expected_sha256, timeout_seconds=timeout_seconds, method_key="visits")

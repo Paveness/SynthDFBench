@@ -131,3 +131,12 @@ Use these as examples; additional plugins need tests specific to their semantics
 Changes to matching, image layout, or corruption behavior require new plugin
 versions so old manifests remain meaningful.
 
+
+## Existing image-builder integration
+
+`fat16-image` implements the same ImageBuilder interface as `zip-bundle`. It
+accepts `volume_size_mib` (strict integer 16–256), receives the mutated bundle and
+returns `ArtifactSet(format="raw-fat16", primary="evidence.dd", files=["evidence.dd"])`.
+The core computes final hashes and case metadata. Keep IDs and manifest writing
+in that core rather than importing a second repository implementation. See the
+[image guide](fat16-image.md) for supported flat filenames and exact-byte tests.

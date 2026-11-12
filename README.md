@@ -4,7 +4,8 @@ A Python CLI framework for generating synthetic forensic artifacts, applying
 controlled mutations, recording forensic-tool attempts and comparing their results.
 It currently includes SQLite demo cases, matching control/corrupted experiments,
 CSV evaluation, a defined clean SQLite extraction test, manual tool-run records, combined experiment reports and a local
-browser dashboard.
+browser dashboard. Optional FAT16 filesystem images and verified case reproduction
+use the same plugin and case contracts.
 
 The project is at the integration MVP stage. Its demo schema and mutations support
 framework development; they are not a general forensic recovery benchmark.
@@ -25,12 +26,17 @@ are excluded from Git. They remain on the machine that generated them. See the
 
 ## Start here
 
-Use Python **3.11 or newer**. For a fresh installation, run these Windows
-Command Prompt commands from this repository directory:
+Use one project environment, **.venv**, for the CLI, dashboard and every
+integrated plugin. For the supported **Windows x86-64 setup**, follow
+[Setup and handover](docs/setup-and-handover.md). It uses a capable Python/SQLite
+build from **.runtime**, installs project dependencies into **.venv**, and checks
+DBSTAT/deserialize. An existing environment with a different base interpreter is
+preserved until a deliberate backup/rebuild; setup never silently replaces it.
+
+After setup, run these Windows Command Prompt commands from the repository:
 
 ~~~cmd
-py -m venv .venv
-.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev,member3]"
+.venv\Scripts\python.exe -m synthdfbench doctor --require-dbstat
 .venv\Scripts\python.exe -m synthdfbench generate --config examples/demo.toml --case-id CASE-FIRST
 .venv\Scripts\python.exe -m synthdfbench validate cases/CASE-FIRST
 .venv\Scripts\python.exe -m pytest tests -q
@@ -39,9 +45,10 @@ py -m venv .venv
 Activation is optional. When your prompt already starts with **(.venv)**, use
 **python** instead of **.venv\Scripts\python.exe** in these commands.
 The installed console command is also available as **.venv\Scripts\synthdfbench.exe**.
-On macOS/Linux, use
-**python3 -m venv .venv** and **.venv/bin/python** in place of the Windows commands.
-Create your own local environment after cloning with the commands above.
+On macOS/Linux, create **.venv** with your chosen Python 3.11+ interpreter and
+use **.venv/bin/python**. Verify the SQLite capabilities required by the selected
+plugins. The full Windows installation steps are in the setup guide; recreate
+your own environment after cloning.
 
 Omit the case ID to get an automatically generated ID. Reusing an existing ID
 fails without replacing the original case.
@@ -75,6 +82,7 @@ baseline comparison. The CLI offers the same scope with repeatable `--case-id`.
 Choose **Combined robustness report** in the toolbar to select multiple experiments,
 retain all recordings and save a cross-experiment summary using the existing reporting
 service. See the [GUI robustness walkthrough](docs/gui-robustness-reporting.md).
+For Member 3’s two integrated mutations, follow the [GUI testing guide](docs/member3-gui-testing.md).
 External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
 
@@ -109,6 +117,12 @@ the [Chrome overwrite walkthrough](docs/chrome-overwrite-test.md). Positive over
 needs a DBSTAT-capable SQLite preparation runtime; the guide explains the local
 environment, physical severity and manual Autopsy recording procedure.
 
+For a separate **individual Chrome visits** task, follow the
+[Chrome visits overwrite walkthrough](docs/chrome-visits-overwrite-test.md).
+It compares all seven raw visits-table columns with pre-mutation visit truth;
+the number of visits varies with the generated URL rows. Expected values are
+conditional and tool outcomes must be recorded from actual attempts.
+
 For a second, bounded extraction method, **extract-sqlite-urls** queries the active
 **urls** table from a verified private SQLite copy and preserves a CSV, row journal
 and execution provenance. Recording and scoring are separate supervised steps;
@@ -116,6 +130,9 @@ see the [SQLite extraction comparison](docs/sqlite-extraction-comparison.md).
 For saved Chrome-style cases, the case inspector now offers **Run SQLite extraction**.
 Review its complete rows, errors and preserved outputs, then choose **Review and record**
 and explicitly **Save tool run** if wanted. Execution alone creates no recording or score.
+For a Chrome visits case, the dashboard selects the fixed active **visits** query
+and prepares its original `visits.csv` for **chrome-visits-csv**; for a Chrome
+history case, it retains the existing active **urls** query and generic CSV mapping.
 See the [GUI SQLite extraction walkthrough](docs/gui-sqlite-extraction.md).
 
 CLI equivalent (use a new ID if it already exists):
@@ -347,6 +364,9 @@ synthdfbench extract-sqlite-urls path/to/history.sqlite --output-dir results/sql
 synthdfbench record-run cases/CASE-FIRST --tool Autopsy --status success --results demo-results.csv --evaluate
 synthdfbench validate-run results/CASE-FIRST/runs/<run-ID>
 synthdfbench report-experiment experiments/EXP-BITFLIP-001 --tool Autopsy
+synthdfbench doctor
+synthdfbench doctor --require-dbstat
+synthdfbench reproduce cases/CASE-FIRST --output-dir cases
 synthdfbench plugins
 synthdfbench schemas --output schemas
 synthdfbench --log-level DEBUG generate --config examples/demo.toml
@@ -368,8 +388,10 @@ plugin's options. The manifest records effective options, including defaults.
 - A SQLite tail-truncation mutation with exact byte/page logging and a zero-severity control.
 - A readable demo title bit-flip mutation with live-record targeting and post-mutation SQL checks.
 - Explicit plugin interfaces and a registry with versioned identities.
+- Optional deterministic `fat16-image` raw filesystem images containing only mutated files.
+- `doctor` runtime/capability diagnostics and `reproduce` with hash/truth comparison before publication.
 - Portable case IDs, exclusive reservations, isolated staging, and case publication.
-- Pydantic validation and exported version 1.0 JSON Schema contracts.
+- Pydantic validation and exported versioned JSON Schema contracts with report compatibility readers.
 - Clean/mutated artifact separation, multi-file bundles, and SHA-256 inventories.
 - Logging to stderr and per-case UTC logs.
 - Matching experiment generation with verified control, clean bytes, semantic truth,
@@ -403,15 +425,18 @@ fraction of pages after page 1 to remove, rounded up. It requires a closed,
 standalone, initially valid SQLite database in rollback mode. WAL/journal
 sidecars are rejected. It models page-aligned tail loss, not a record-loss percentage.
 The **zip-bundle** builder produces a deterministic ZIP container; it is not
-a raw disk image, filesystem image, or E01 implementation.
+a raw disk image, filesystem image, or E01 implementation. The optional
+**fat16-image** builder writes an MBR and bounded FAT16 filesystem; see
+[image construction and limits](docs/fat16-image.md).
 The **demo-csv** evaluator expects normalized CSV, not an Autopsy-native export.
 
 Each is a replaceable integration example for the relevant teammate.
 The experiment runner currently handles one seed, one generator, one mutator and
 one builder per invocation, varying severity. It reuses case generation and
 rejects generators that produce different starting evidence for the same settings.
-No FastAPI server, database service, Docker dependency, general external-tool runner
-or reproduce command is included. The bounded **extract-sqlite-urls** command
+No FastAPI server, database service, Docker dependency or general external-tool runner
+is included. The **reproduce** command replays a saved recipe into a fresh case and
+publishes only after actual artifact/evidence hashes and semantic truth agree. The bounded **extract-sqlite-urls** command
 performs only its documented ordinary active-table query; Autopsy remains manual.
 Member 5's `report-robustness` aggregates recorded
 results across compatible experiments/seeds; experiment generation remains one
@@ -424,17 +449,15 @@ bytes in the same tested environment. Case IDs, timestamps, logs, and manifests
 vary. Cross-version or cross-platform SQLite byte equality has not been established.
 The case records Python, SQLite, Pydantic, platform, framework, and plugin versions.
 
-## Your next steps as Member 1
+## Handover and verification
 
-1. Run the demo and inspect the three shared JSON documents.
-2. Review the version 1.0 contracts with all four teammates before they implement plugins.
-3. Give each teammate the [plugin guide](docs/plugin-guide.md) and a passing example case.
-4. Integrate a real SQLite profile, one mutation operator, one disk-image builder,
-   and one tool-output adapter incrementally, keeping the CLI integration test green.
-5. Use the run records and combined report to inspect experiments, then extend to
-   multiple seeds after integrating a real artifact profile and output adapter.
-6. Use the local dashboard to create experiments, record tool attempts, generate reports and inspect
-   saved work. Consider an API framework when remote or multi-user access is needed.
+1. Follow [Setup and handover](docs/setup-and-handover.md) on a clean checkout.
+2. Run `doctor --require-dbstat` in the selected full-feature environment.
+3. Run the framework and contributed tests; inspect any platform skips.
+4. Run the [complete smoke workflow](docs/smoke-test.md) into a fresh output root.
+5. Verify FAT16 packaging with an independent filesystem reader, then perform
+   the separate human Autopsy experiment and preserve its genuine outputs.
+6. Keep experiment/results backups separately; these folders are excluded from Git.
 
 Read [architecture decisions](docs/architecture.md) for ownership, reproducibility,
 failure behavior, and schema evolution. Runtime documentation:

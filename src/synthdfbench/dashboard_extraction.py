@@ -1,4 +1,4 @@
-"""Case-bound GUI adapter for the existing bounded active-urls extractor.
+"""Case-bound GUI adapter for the bounded active-URLs and active-visits extractors.
 
 Execution publishes an extraction attempt only. Recording preparation returns
 verified browser uploads; the ordinary recording service still requires Save.
@@ -32,9 +32,9 @@ from .dashboard_recording import BrowserFile, MAX_UPLOAD_BYTES
 from .errors import SynthDFBenchError
 from .experiments import validate_experiment
 from .models import CaseID, Contract, Manifest, relative_path
-from .sqlite_extraction_runner import extract_sqlite_urls
+from .sqlite_extraction_runner import extract_sqlite_urls, extract_sqlite_visits
 from .sqlite_extraction_worker import (
-    HEADERS, METHOD_ID, METHOD_NAME, METHOD_VERSION, QUERY, READ_ONLY_CONTROLS, validate_row,
+    METHODS, READ_ONLY_CONTROLS, validate_row,
 )
 from .storage import read_model, safe_file, sha256
 from .tool_run_models import RunObservation
@@ -57,6 +57,18 @@ PROVENANCE_FILES = (
     "checksums.sha256",
 )
 SCOPE = "Active ordinary urls-table query only; no deleted-row recovery, carving or repair."
+_SUPPORTED_PROFILES = {
+    ("sqlite-chrome-history", "chrome-history"): "urls",
+    ("sqlite-chrome-visits", "chrome-visits-v1"): "visits",
+}
+
+
+def _method(key: str) -> dict:
+    definition = METHODS[key]
+    return {"key": key, **{name: definition[name] for name in
+            ("id", "name", "version", "table", "query", "filename")},
+            "headers": list(definition["headers"]),
+            "scope": f"Active ordinary {definition['table']}-table query only; no deleted-row recovery, carving or repair."}
 
 
 class ExtractionConflict(SynthDFBenchError):
@@ -124,7 +136,8 @@ def _json(data: bytes) -> dict:
 class ExtractionJobs:
     def __init__(self, store: DashboardStore, *, extractor=None):
         self.store = store
-        self.extract = extractor or extract_sqlite_urls
+        # The optional override is retained for isolated integration testing.
+        self.extract = extractor
         self._lock = Lock()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="synthdfbench-extract")
         self._jobs: dict[str, dict] = {}
@@ -145,12 +158,13 @@ class ExtractionJobs:
         if source != _unlinked(safe_file(root, case.artifact_path)):
             raise ValueError("The selected input differs from the case's mutated primary artifact.")
         truth = _json(safe_file(manifest_path.parent, "ground_truth.json").read_bytes())
+        generator = experiment.plugins.generator.name
+        method_key = _SUPPORTED_PROFILES.get((generator, truth.get("profile")))
+        method = _method(method_key) if method_key else None
         reason = None
-        if (experiment.plugins.generator.name != "sqlite-chrome-history"
-                or manifest.plugins.generator.name != "sqlite-chrome-history"
-                or truth.get("profile") != "chrome-history" or truth.get("artifact_type") != "sqlite"
-                or manifest.mutated.format != "sqlite"):
-            reason = "This method supports only saved sqlite-chrome-history cases with the chrome-history SQLite profile."
+        if (method is None or manifest.plugins.generator.name != generator
+                or truth.get("artifact_type") != "sqlite" or manifest.mutated.format != "sqlite"):
+            reason = "SQLite extraction supports saved sqlite-chrome-history/chrome-history or sqlite-chrome-visits/chrome-visits-v1 SQLite cases."
         elif manifest.mutated.files != [manifest.mutated.primary]:
             reason = "This method requires a standalone, single-file mutated SQLite bundle."
         if require_eligible and reason:
@@ -166,7 +180,7 @@ class ExtractionJobs:
         return {"key": key, "experiment_id": experiment.experiment_id, "case_id": case_id,
                 "experiment_dir": str(root), "case_dir": str(manifest_path.parent),
                 "experiment_sha256": sha256(safe_file(root, "experiment.json")),
-                "case_manifest_sha256": sha256(manifest_path), "reason": reason,
+                "case_manifest_sha256": sha256(manifest_path), "reason": reason, "method": method,
                 "input": {"path": str(source), "relative_path": manifest.mutated.primary,
                           "sha256": declared.sha256, "size_bytes": declared.size_bytes,
                           "format": manifest.mutated.format},
@@ -178,7 +192,6 @@ class ExtractionJobs:
     def options(self, key: str, case_id: str) -> dict:
         selection = self._selection(key, case_id, require_eligible=False)
         return {**selection, "eligible": selection["reason"] is None,
-                "method": {"id": METHOD_ID, "name": METHOD_NAME, "version": METHOD_VERSION, "scope": SCOPE},
                 "timeout_seconds": 30, "max_timeout_seconds": 300}
 
     def latest(self, request_id: str | None = None) -> dict | None:
@@ -238,12 +251,13 @@ class ExtractionJobs:
                 raise ValueError("Duplicate extraction checksum entry.")
             hashes[name] = digest
         expected = set(PROVENANCE_FILES) - {"checksums.sha256"}
+        method = selection["method"]
         diagnostic = _json(_unlinked(safe_file(folder, "execution.json")).read_bytes())
         status, count = diagnostic.get("status"), diagnostic.get("row_count")
         if status not in {"success", "partial", "failed"} or type(count) is not int or count < 0:
             raise ValueError("Invalid extraction status or complete-row count.")
         if status != "failed":
-            expected.add("urls.csv")
+            expected.add(method["filename"])
         if set(hashes) != expected:
             raise ValueError("Extraction checksum inventory omits or adds payloads.")
         files = {"checksums.sha256": checksum}
@@ -263,7 +277,7 @@ class ExtractionJobs:
         source = diagnostic.get("input", {})
         errors = diagnostic.get("errors")
         if (diagnostic.get("attempt_id") != attempt_id
-                or diagnostic.get("method") != {"id": METHOD_ID, "version": METHOD_VERSION}
+                or diagnostic.get("method") != {"id": method["id"], "version": method["version"]}
                 or source.get("path") != selection["input"]["path"]
                 or any(source.get(name) != selection["input"]["sha256"]
                        for name in ("expected_sha256", "sha256_before", "sha256_after"))
@@ -276,9 +290,9 @@ class ExtractionJobs:
         tool = diagnostic.get("tool", {})
         settings = tool.get("settings", {})
         request_timeout = self._requests_by_attempt_timeout(attempt_id)
-        if (tool.get("name") != METHOD_NAME or tool.get("version") != METHOD_VERSION
-                or settings.get("method_id") != METHOD_ID or settings.get("query") != QUERY
-                or settings.get("headers") != list(HEADERS)
+        if (tool.get("name") != method["name"] or tool.get("version") != method["version"]
+                or settings.get("method_id") != method["id"] or settings.get("query") != method["query"]
+                or settings.get("headers") != method["headers"]
                 or settings.get("read_only_controls") != READ_ONLY_CONTROLS
                 or settings.get("timeout_seconds") != request_timeout):
             raise ValueError("Extraction tool settings do not match the fixed method and accepted timeout.")
@@ -327,7 +341,7 @@ class ExtractionJobs:
         # data or a SQLite query. Malformed/unfinished frames remain diagnostics.
         csv_buffer = io.StringIO(newline="")
         writer = csv.writer(csv_buffer)
-        writer.writerow(HEADERS)
+        writer.writerow(method["headers"])
         rows, malformed, trailing = 0, [], 0
         for number, line in enumerate(io.BytesIO(files["rows.jsonl"]), 1):
             if not line.endswith(b"\n"):
@@ -342,10 +356,10 @@ class ExtractionJobs:
             rows += 1
         if (diagnostic.get("journal") != {"complete_rows": rows, "malformed_frames": malformed,
                 "incomplete_trailing_frame": bool(trailing), "incomplete_trailing_bytes": trailing}
-                or rows != count or (status != "failed" and files["urls.csv"] != csv_buffer.getvalue().encode("utf-8"))):
+                or rows != count or (status != "failed" and files[method["filename"]] != csv_buffer.getvalue().encode("utf-8"))):
             raise ValueError("The complete-row journal, CSV and diagnostics disagree.")
         if result is not None and (result.status != status or result.row_count != count
-                or result.csv_path != (folder / "urls.csv" if status != "failed" else None)):
+                or result.csv_path != (folder / method["filename"] if status != "failed" else None)):
             raise ValueError("The extractor result differs from its preserved diagnostics.")
         return diagnostic, files
 
@@ -357,11 +371,14 @@ class ExtractionJobs:
     def _run(self, key, request, attempt_id):
         try:
             selected = self._selection(request.experiment_key, request.case_id)
+            method = selected["method"]
             self._update(key, experiment_id=selected["experiment_id"], phase="extracting",
-                         message="Querying the active urls table in a verified private copy…")
-            result = self.extract(Path(selected["input"]["path"]), Path(selected["output_directory"]),
-                                  attempt_id=attempt_id, expected_sha256=selected["input"]["sha256"],
-                                  timeout_seconds=request.timeout_seconds)
+                         method=deepcopy(method),
+                         message=f"Querying the active {method['table']} table in a verified private copy…")
+            extractor = self.extract or (extract_sqlite_urls if method["key"] == "urls" else extract_sqlite_visits)
+            result = extractor(Path(selected["input"]["path"]), Path(selected["output_directory"]),
+                               attempt_id=attempt_id, expected_sha256=selected["input"]["sha256"],
+                               timeout_seconds=request.timeout_seconds)
             self._update(key, phase="verifying", message="Verifying the preserved export and execution diagnostics…")
             current = self._selection(request.experiment_key, request.case_id)
             if current != selected:
@@ -406,7 +423,8 @@ class ExtractionJobs:
                 info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o100644 << 16
                 package.writestr(info, files[name])
-        csv_data = files.get("urls.csv")
+        method = selected["method"]
+        csv_data = files.get(method["filename"])
         if len(archive.getvalue()) + len(csv_data or b"") > MAX_UPLOAD_BYTES:
             raise ValueError("Extraction is saved, but its original CSV and provenance ZIP exceed the 10 MiB recording limit. Open the extraction folder to inspect all files.")
         def browser_file(name, data):
@@ -420,7 +438,7 @@ class ExtractionJobs:
             "notes": f"SQLite extraction attempt {job['attempt_id']}\nOutput: {job['directory']}\n"
                      f"Source SHA-256: {selected['input']['sha256']}\n"
                      f"Attempt duration: {timing['attempt_duration_seconds']} seconds; worker duration: {timing['worker_duration_seconds']} seconds. "
-                     f"Timing scope: {timing['scope']}.\n{SCOPE}\n"
+                     f"Timing scope: {timing['scope']}.\n{method['scope']}\n"
                      "Prepared from verified original extraction files for supervised manual recording. "
                      "Execution and preparation created no ToolRun or score; Save records this observation explicitly.",
         }).model_dump(mode="json")
@@ -429,9 +447,10 @@ class ExtractionJobs:
         return {"request_id": key, "identity": _identity(pinned), "context": deepcopy(selected),
                 "recording": {"experiment_key": selected["key"], "case_id": selected["case_id"],
                     "input_kind": "artifact", "observation": observation,
-                    "results": browser_file("urls.csv", csv_data) if csv_data is not None else None,
+                    "results": browser_file(method["filename"], csv_data) if csv_data is not None else None,
                     "attachments": [browser_file(f"{job['attempt_id']}-provenance.zip", archive.getvalue())],
-                    "evaluator": {"name": "generic-csv", "options": deepcopy(CHROME_EVALUATOR_OPTIONS)}
+                    "evaluator": ({"name": "generic-csv", "options": deepcopy(CHROME_EVALUATOR_OPTIONS)}
+                                  if method["key"] == "urls" else {"name": "chrome-visits-csv", "options": {}})
                                  if csv_data is not None else None, "normalization": None}}
 
     def folder(self, payload: dict) -> Path:

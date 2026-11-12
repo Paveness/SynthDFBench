@@ -192,6 +192,61 @@ def test_real_round_trip_independent_no_truth_input(database, tmp_path):
         assert not list(tmp_path.rglob(name))
 
 
+def test_visits_dispatch_uses_its_fixed_table_and_preserves_raw_rows(tmp_path):
+    """Synthetic dual-table fixture: visits are selected literally, without repair."""
+    database = tmp_path / "inputs" / "dual-table.sqlite"
+    database.parent.mkdir()
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE urls (id INTEGER, url TEXT, title TEXT, visit_count INTEGER, "
+            "typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)"
+        )
+        connection.execute("INSERT INTO urls VALUES(1,'https://url.test/','url row',1,0,7,0)")
+        # Physical column order differs and the noise column must not leak into the export.
+        connection.execute(
+            "CREATE TABLE visits (noise TEXT, visit_duration INTEGER, id INTEGER, url INTEGER, "
+            "segment_id INTEGER, transition INTEGER, from_visit INTEGER, visit_time INTEGER)"
+        )
+        connection.executemany(
+            "INSERT INTO visits(id,url,visit_time,from_visit,transition,segment_id,visit_duration,noise) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            [
+                (9, 3, 9223372036854775807, 0, 5, None, 202000000, "ignored"),
+                (2, 1, None, None, 1, None, None, "ignored"),
+                (9, 3, 9223372036854775807, 0, 5, None, 202000000, "ignored"),
+            ],
+        )
+
+    visit_result = runner.extract_sqlite_visits(
+        database, tmp_path / "extractions", attempt_id="EXTRACT-VISITS",
+    )
+    assert (visit_result.status, visit_result.row_count) == ("success", 3)
+    assert visit_result.csv_path.name == "visits.csv"
+    assert csv_rows(visit_result.csv_path) == [
+        ["id", "url", "visit_time", "from_visit", "transition", "segment_id", "visit_duration"],
+        ["2", "1", "", "", "1", "", ""],
+        ["9", "3", "9223372036854775807", "0", "5", "", "202000000"],
+        ["9", "3", "9223372036854775807", "0", "5", "", "202000000"],
+    ]
+    visit_diagnostics = diagnostics(visit_result)
+    visit_settings = visit_diagnostics["tool"]["settings"]
+    assert visit_settings["query"] == (
+        "SELECT id, url, visit_time, from_visit, transition, segment_id, visit_duration "
+        "FROM visits ORDER BY id"
+    )
+    assert visit_settings["headers"] == [
+        "id", "url", "visit_time", "from_visit", "transition", "segment_id", "visit_duration",
+    ]
+    assert visit_diagnostics["method"]["id"] == visit_settings["method_id"]
+    assert visit_diagnostics["implementation"]["combined_sha256"]
+
+    url_result = runner.extract_sqlite_urls(
+        database, tmp_path / "extractions", attempt_id="EXTRACT-URLS",
+    )
+    assert (url_result.status, url_result.row_count, url_result.csv_path.name) == ("success", 1, "urls.csv")
+    assert csv_rows(url_result.csv_path)[1][1] == "https://url.test/"
+
+
 def test_provenance_source_snapshots_checksums_and_actual_runtime(database, tmp_path):
     source_hash, source_size = digest(database), database.stat().st_size
     result = extract(database, tmp_path, expected_sha256=source_hash)

@@ -1,13 +1,16 @@
 # Run SQLite extraction from the dashboard
 
-This workflow calls the same `extract_sqlite_urls` service as the
-`extract-sqlite-urls` CLI command. It is available for saved experiments generated
-with **sqlite-chrome-history**, the **chrome-history** truth profile and a
-standalone, single-file mutated SQLite bundle. It selects the manifest's exact
-mutated primary artifact, including the unchanged control.
+This workflow is available for saved **sqlite-chrome-history** experiments with
+the **chrome-history** truth profile, and **sqlite-chrome-visits** experiments
+with the **chrome-visits-v1** profile. Both require a standalone, single-file
+mutated SQLite bundle. The case metadata selects the fixed method and the
+manifest's exact mutated primary artifact, including the unchanged control.
 
-The method queries the active ordinary **urls** table using Python sqlite3. It
-does not recover deleted rows, carve data, repair a database or launch Autopsy.
+The history method calls `extract_sqlite_urls`, also used by the existing
+`extract-sqlite-urls` CLI command, and queries the active ordinary **urls** table.
+The visits method calls `extract_sqlite_visits` and queries the active ordinary
+**visits** table. Both use Python sqlite3. Neither recovers deleted rows, carves
+data, repairs a database or launches Autopsy.
 The SQLite demo and the fixed 12-row `extraction_records` fixture use different
 schemas and show a disabled button with an explanation.
 
@@ -62,8 +65,8 @@ of these extraction outcomes:
 
 | Outcome | Preserved export | Meaning |
 |---|---|---|
-| Success | Original `urls.csv`, including a header-only CSV for a genuinely empty table | Query completed without reported errors; accuracy is still separate. |
-| Partial | Original `urls.csv` containing complete observed rows | Query or worker stopped with limitations; errors remain visible. |
+| Success | Original `urls.csv` or `visits.csv`, including a header-only CSV for a genuinely empty table | Query completed without reported errors; accuracy is still separate. |
+| Partial | Original `urls.csv` or `visits.csv` containing complete observed rows | Query or worker stopped with limitations; errors remain visible. |
 | Failed | No CSV | No complete usable rows; diagnostics are retained, with no accuracy score. |
 
 An input, service or verification error is shown separately as an unverified
@@ -86,8 +89,8 @@ tool-run form with the actual tool name, version, settings, status, original
 timestamp and error explanation. Source-bound fields are locked. You can edit
 notes, choose a fresh optional run ID and review evaluator settings.
 
-The form holds the original `urls.csv` internally, so you do not need to select it
-again. It also holds one deterministic provenance ZIP containing exactly these
+The form holds the original `urls.csv` or `visits.csv` internally, so you do not
+need to select it again. It also holds one deterministic provenance ZIP containing exactly these
 seven original files with their relative names and bytes:
 
 ~~~text
@@ -109,13 +112,19 @@ reports the limitation without truncating or omitting provenance.
 
 ## 5. Review scoring and explicitly save
 
-For success or partial exports, the prepared form selects **generic-csv** with the
-documented Chrome mapping from
+For success or partial history exports, the prepared form selects **generic-csv**
+with the documented Chrome mapping from
 [chrome-extraction-options.json](../examples/chrome-extraction-options.json):
 `record_id` comes from `id`; comparison uses `url`, `title`, integer `visit_count`
 and `last_visit_time` converted from Chrome microseconds to ISO UTC timestamps.
 Duplicate rows use `count-fp`. `typed_count` and `hidden` stay in the raw CSV and
 are not scored. No repair or normalization is enabled.
+
+For success or partial visits exports, the prepared form selects
+**chrome-visits-csv** with `{}` and the original `visits.csv`. It preserves all
+seven raw columns and uses the existing visits evaluator; no normalization is
+enabled. See the [Chrome visits walkthrough](chrome-visits-overwrite-test.md) for
+the interpretation and evaluator rules.
 
 Review those settings or choose **Save without a score**. Failed extraction
 attempts have diagnostics only and no evaluator. Press **Save tool run** explicitly

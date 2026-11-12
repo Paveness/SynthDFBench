@@ -3,6 +3,7 @@ on: [push, pull_request]
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.12", "3.13"]
@@ -13,10 +14,22 @@ jobs:
         with:
           python-version: "${{ matrix.python }}"
       - run: python -m pip install -c constraints.txt -e ".[dev,member3]"
+      - name: Runtime and imported-source diagnostics
+        run: python -m synthdfbench doctor
+      - name: Require full mutation capabilities on Linux
+        if: runner.os == 'Linux'
+        run: python -m synthdfbench doctor --require-dbstat
       - run: python -m pytest tests -q
-      - name: Upstream mutation tests on a DBSTAT-enabled SQLite build
+      - name: Upstream mutation tests on a verified capable SQLite build
         if: runner.os == 'Linux'
         run: python -m pytest src/synthdfbench/contrib/member3/test_scripts -q
-      - run: synthdfbench generate --output-dir smoke --case-id CASE-CI
-      - run: synthdfbench validate smoke/CASE-CI
-
+      - run: synthdfbench generate --output-dir smoke/cases --case-id CASE-CI
+      - run: synthdfbench validate smoke/cases/CASE-CI
+      - name: Full synthetic workflow with filesystem-image packaging
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python scripts/smoke.py --output-dir smoke/full-workflow --image-builder fat16-image --seeds 11 22 --records 25 --severities 0.5
+      - name: Synthetic Chrome visits workflow
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          python -m synthdfbench doctor --require-dbstat
+          python scripts/smoke.py --mode chrome-visits --output-dir smoke/chrome-visits
