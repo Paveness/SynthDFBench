@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from synthdfbench import doctor
 from synthdfbench.cli import main
 from synthdfbench.dashboard_data import DashboardStore
 from synthdfbench.dashboard_extraction import ExtractionJobs
@@ -77,6 +78,9 @@ class DashboardVisitsTests(unittest.TestCase):
             self.assertNotEqual(visit_selection["method"]["id"], url_selection["method"]["id"])
 
     def test_prepared_reference_is_synthetic_reference_only_and_refuses_overwrite(self):
+        status = doctor.runtime_status()
+        if not status["sqlite_dbstat"] or not status["sqlite_deserialize"]:
+            self.skipTest("positive overwrite and reference verification require SQLite DBSTAT and deserialize")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             exp = generate_experiment(run_config("sqlite-chrome-visits",
