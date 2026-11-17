@@ -13,6 +13,7 @@ dependencies = ["pydantic>=2.10,<3"]
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
 member3 = ["faker==40.40.0"]
+analysis = ["matplotlib>=3.9,<4"]
 
 [project.scripts]
 synthdfbench = "synthdfbench.cli:main"

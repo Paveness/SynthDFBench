@@ -224,6 +224,8 @@ function attempt(row) {
   const run = row.run, block = el("article", "attempt");
   block.append(add(el("div", "attempt-title"), el("h4", "", run.run_id), badge(readable(run.status), run.status === "success" ? "good" : run.status === "failed" ? "bad" : "warn")));
   block.append(el("p", "metadata", `${run.tool.name} ${run.tool.version || "· version not recorded"} · ${run.input_kind} input`));
+  if (row.attribution_corrections?.length) block.append(el("div", "banner warning",
+    `Input attribution corrected to ${run.input_kind === "evidence" ? "Evidence package" : "Artifact"}. This is the same original attempt, counted once.`));
   if (run.result_processing) block.append(el("div", "banner warning",
     "Derived CSV score — raw export required quote normalization."));
   if (taskOutcome(row.evaluation)) block.append(el("div", (row.evaluation.diagnostics.wal_task || row.evaluation.diagnostics.extraction_test).outcome === "pass" ? "banner" : "banner error",
@@ -241,6 +243,11 @@ function attempt(row) {
   meta.append(el("p", "", `Performed: ${date(run.performed_at)}. Recorded: ${date(run.recorded_at)}.`));
   meta.append(el("pre", "", run.tool.settings === null ? "Settings not recorded" : JSON.stringify(run.tool.settings, null, 2)));
   if (run.notes) meta.append(el("p", "", run.notes));
+  for (const snapshot of row.attribution_corrections || []) {
+    const correction = snapshot.correction;
+    meta.append(el("p", "", `${correction.correction_id}: ${correction.before.input_kind} → ${correction.after.input_kind}. ${correction.reason} Basis: ${correction.basis}`),
+      el("p", "path", `Correction SHA-256: ${snapshot.sha256}\nOriginal run SHA-256: ${correction.original.run_sha256}`));
+  }
   meta.append(el("p", "path", row.run_directory));
   if (run.results) meta.append(el("p", "path", `Export: ${run.results.original_name}\nSHA-256: ${run.results.sha256}`));
   if (run.result_processing) {
@@ -301,6 +308,8 @@ async function openReport(item, key = state.key) {
       tr.append(add(el("td"), el("div", "details-id", row.case_id), el("small", "muted", row.run?.run_id || "No recorded attempt")), add(el("td"), el("div", "", `${group.tool.name} ${group.tool.version || "(version unknown)"}`), el("small", "muted", `${group.group_id} · ${group.result_processing ? "Derived CSV · " + group.result_processing : "Raw export"}`)), el("td", "", readable(row.status)), el("td", "", score(metrics?.precision)), el("td", "", score(metrics?.recall)), scoreCell, el("td", "", score(row.f1_change_from_control))); body.append(tr);
     }); table.append(body);
     report.rows.forEach(row => {
+      if (row.attribution_corrections?.length) description.append(el("p", "banner warning",
+        `${row.run.run_id}: input attribution corrected to ${row.run.input_kind === "evidence" ? "Evidence package" : "Artifact"}; same original attempt counted once. Correction evidence is retained in report.json and the Markdown report.`));
       if (row.run?.result_processing) description.append(el("div", "banner warning",
         `${row.run.run_id}: Derived CSV score; raw export required quote normalization.`));
       if (taskOutcome(row.evaluation)) description.append(el("p", "",

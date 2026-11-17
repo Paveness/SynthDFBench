@@ -130,7 +130,7 @@ def test_omitted_case_filter_preserves_all_case_metrics_and_coverage(workspace):
     ws = workspace
     ws.all_runs()
     result = ws.collect()
-    assert result.schema_version == "1.2"
+    assert result.schema_version == "1.3"
     assert result.case_filter is None
     assert [row.case_id for row in result.rows] == ALL_CASES
     assert [row.evaluation.metrics.f1 for row in result.rows] == [1, .9, .8, .6]
@@ -345,7 +345,7 @@ def test_new_report_formats_have_visible_scope_and_unchanged_full_manifest(works
     before = (ws.hashes(ws.experiment), ws.hashes(ws.runs))
     folder = ws.generate(case_ids=[M001, CONTROL])
     raw = json.loads((folder / "report.json").read_text(encoding="utf-8"))
-    assert raw["schema_version"] == "1.2" and raw["case_filter"] == [CONTROL, M001]
+    assert raw["schema_version"] == "1.3" and raw["case_filter"] == [CONTROL, M001]
     assert raw["experiment"] == json.loads((ws.experiment / "experiment.json").read_text(encoding="utf-8"))
     assert {row["case_id"] for row in raw["rows"]} == {CONTROL, M001}
     markdown = (folder / "report.md").read_text(encoding="utf-8")
@@ -492,8 +492,8 @@ def test_updated_schema_snapshots_include_selection_and_new_robustness_version(w
     experiment_schema = json.loads((REPOSITORY / "schemas/experiment_report.schema.json").read_text(encoding="utf-8"))
     robustness_schema = json.loads((REPOSITORY / "schemas/robustness_report.schema.json").read_text(encoding="utf-8"))
     assert "case_filter" in experiment_schema["properties"]
-    assert experiment_schema["properties"]["schema_version"]["default"] == "1.2"
-    assert robustness_schema["properties"]["schema_version"]["default"] == "1.2"
+    assert experiment_schema["properties"]["schema_version"]["default"] == "1.3"
+    assert robustness_schema["properties"]["schema_version"]["default"] == "1.3"
     document = {
         "schema_version": "1.2", "report_id": "REPORT-SYNTHETIC-ROBUST",
         "created_at": "2026-01-01T00:00:00Z", "framework_version": "0.1.0",

@@ -1,6 +1,9 @@
 .venv/
 .venv-*/
 .runtime/
+.tools/
+/batches/
+/tmp/
 __pycache__/
 *.py[cod]
 *.egg-info/

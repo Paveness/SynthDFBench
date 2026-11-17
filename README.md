@@ -10,6 +10,12 @@ use the same plugin and case contracts.
 The project is at the integration MVP stage. Its demo schema and mutations support
 framework development; they are not a general forensic recovery benchmark.
 
+Member 5 workflows now include [consolidated study analysis](docs/member5-analysis.md),
+[recording actual Autopsy exports](docs/member5-autopsy-recording.md), and
+[append-only input-attribution corrections](docs/run-attribution-corrections.md).
+The [bounded study protocol](docs/member5-study-protocol.md) defines the selected
+cases, methods, scoring rules and interpretation limits.
+
 Source repository: [Paveness/SynthDFBench](https://github.com/Paveness/SynthDFBench)
 (private; access must be granted to collaborators).
 

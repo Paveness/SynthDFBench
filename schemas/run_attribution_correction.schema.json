@@ -1,0 +1,270 @@
+{
+  "$defs": {
+    "ArtifactSet": {
+      "additionalProperties": false,
+      "description": "Paths are relative to a stage directory, or to the case in a manifest.",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "format": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Format",
+          "type": "string"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "primary",
+        "files"
+      ],
+      "title": "ArtifactSet",
+      "type": "object"
+    },
+    "CapturedFile": {
+      "additionalProperties": false,
+      "properties": {
+        "original_name": {
+          "title": "Original Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "source_path": {
+          "minLength": 1,
+          "title": "Source Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes",
+        "original_name",
+        "source_path"
+      ],
+      "title": "CapturedFile",
+      "type": "object"
+    },
+    "CorrectionReference": {
+      "additionalProperties": false,
+      "properties": {
+        "correction_id": {
+          "pattern": "^CORR-[A-Z0-9][A-Z0-9_-]{0,39}$",
+          "title": "Correction Id",
+          "type": "string"
+        },
+        "correction_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Correction Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "correction_id",
+        "correction_sha256"
+      ],
+      "title": "CorrectionReference",
+      "type": "object"
+    },
+    "FileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    },
+    "InputAttribution": {
+      "additionalProperties": false,
+      "properties": {
+        "input_bundle": {
+          "$ref": "#/$defs/ArtifactSet"
+        },
+        "input_files": {
+          "items": {
+            "$ref": "#/$defs/FileDigest"
+          },
+          "minItems": 1,
+          "title": "Input Files",
+          "type": "array"
+        },
+        "input_kind": {
+          "enum": [
+            "artifact",
+            "evidence"
+          ],
+          "title": "Input Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input_kind",
+        "input_bundle",
+        "input_files"
+      ],
+      "title": "InputAttribution",
+      "type": "object"
+    },
+    "OriginalAttempt": {
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "minLength": 1,
+          "title": "Directory",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^RUN-[A-Z0-9][A-Z0-9_-]{0,39}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "run_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Run Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "directory",
+        "run_sha256"
+      ],
+      "title": "OriginalAttempt",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "$ref": "#/$defs/InputAttribution"
+    },
+    "basis": {
+      "minLength": 1,
+      "title": "Basis",
+      "type": "string"
+    },
+    "before": {
+      "$ref": "#/$defs/InputAttribution"
+    },
+    "correction_id": {
+      "pattern": "^CORR-[A-Z0-9][A-Z0-9_-]{0,39}$",
+      "title": "Correction Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "observed_input_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Observed Input Sha256",
+      "type": "string"
+    },
+    "operator": {
+      "minLength": 1,
+      "title": "Operator",
+      "type": "string"
+    },
+    "original": {
+      "$ref": "#/$defs/OriginalAttempt"
+    },
+    "previous": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CorrectionReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "qualification": {
+      "const": "Operator-supplied attribution correction for the same observed attempt; hashes verify linkage and integrity, not external tool execution.",
+      "default": "Operator-supplied attribution correction for the same observed attempt; hashes verify linkage and integrity, not external tool execution.",
+      "title": "Qualification",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "same_attempt": {
+      "const": true,
+      "title": "Same Attempt",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "supporting_files": {
+      "items": {
+        "$ref": "#/$defs/CapturedFile"
+      },
+      "minItems": 1,
+      "title": "Supporting Files",
+      "type": "array"
+    }
+  },
+  "required": [
+    "correction_id",
+    "created_at",
+    "original",
+    "operator",
+    "reason",
+    "basis",
+    "same_attempt",
+    "observed_input_sha256",
+    "before",
+    "after",
+    "supporting_files"
+  ],
+  "title": "RunAttributionCorrection",
+  "type": "object"
+}

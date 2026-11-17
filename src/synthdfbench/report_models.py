@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
 from .experiment_models import ExperimentManifest
 from .models import CaseID, Contract, EvaluationReport, Severity, Sha256
 from .tool_run_models import RunID, ToolDetails, ToolRun
+from .correction_models import CorrectionSnapshot
 
 ReportID = Annotated[str, Field(pattern=r"^REPORT-[A-Z0-9][A-Z0-9_-]{0,39}$")]
 CaseFilter = Annotated[list[CaseID], Field(min_length=1, strict=True)]
@@ -41,6 +42,7 @@ class ReportRow(Contract):
     run_directory: str | None = None
     run_sha256: Sha256 | None = None
     run: ToolRun | None = None
+    attribution_corrections: list[CorrectionSnapshot] = Field(default_factory=list)
     evaluation: EvaluationReport | None = None
     control_run_id: RunID | None = None
     f1_change_from_control: float | None = Field(default=None, ge=-1, le=1)
@@ -55,7 +57,7 @@ class ReportRow(Contract):
         if self.run is None:
             if (self.status != "not_recorded" or self.run_directory is not None
                     or self.run_sha256 is not None or self.evaluation is not None
-                    or self.comparison != "not_recorded"):
+                    or self.comparison != "not_recorded" or self.attribution_corrections):
                 raise ValueError("missing attempts must not contain invented run data")
         else:
             if (self.status != self.run.status or self.case_id != self.run.case.case_id
@@ -65,6 +67,30 @@ class ReportRow(Contract):
                 raise ValueError("scored runs must include their evaluation")
             if self.evaluation is not None and self.evaluation.metrics != self.run.metrics:
                 raise ValueError("row evaluation must match recorded metrics")
+            if self.attribution_corrections:
+                previous = None
+                seen = set()
+                parent = None
+                for snapshot in self.attribution_corrections:
+                    correction = snapshot.correction
+                    if correction.created_at < self.run.recorded_at:
+                        raise ValueError("attribution correction cannot precede the original recording")
+                    if correction.correction_id in seen:
+                        raise ValueError("duplicate attribution correction snapshot")
+                    seen.add(correction.correction_id)
+                    if correction.original.run_id != self.run.run_id or correction.original.run_sha256 != self.run_sha256:
+                        raise ValueError("attribution correction must identify this original attempt")
+                    if (correction.previous.correction_id if correction.previous else None) != previous:
+                        raise ValueError("attribution correction snapshots must form an ordered chain")
+                    if parent is not None and (correction.previous.correction_sha256 != parent.sha256
+                            or correction.before != parent.correction.after
+                            or correction.created_at < parent.correction.created_at):
+                        raise ValueError("attribution predecessor hash, input or chronology disagrees")
+                    previous = correction.correction_id
+                    parent = snapshot
+                last = self.attribution_corrections[-1].correction.after
+                if (last.input_kind, last.input_bundle, last.input_files) != (self.run.input_kind, self.run.input_bundle, self.run.input_files):
+                    raise ValueError("effective report input must match its correction chain")
         if self.comparison == "matched_control":
             if self.control_run_id is None or self.f1_change_from_control is None or self.evaluation is None:
                 raise ValueError("matched comparisons need a control and two scores")
@@ -74,7 +100,7 @@ class ReportRow(Contract):
 
 
 class ExperimentReport(Contract):
-    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
+    schema_version: Literal["1.0", "1.1", "1.2", "1.3"] = "1.3"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str
@@ -93,8 +119,10 @@ class ExperimentReport(Contract):
     def complete_coverage(self) -> Self:
         groups = {group.group_id for group in self.groups}
         cases = {case.case_id: case for case in self.experiment.cases}
-        if self.schema_version != "1.2" and self.case_filter is not None:
+        if self.schema_version not in {"1.2", "1.3"} and self.case_filter is not None:
             raise ValueError("case selection requires report schema version 1.2")
+        if self.schema_version != "1.3" and any(row.attribution_corrections for row in self.rows):
+            raise ValueError("attribution corrections require report schema version 1.3")
         selection = select_case_ids(self.experiment, self.case_filter)
         selected = set(cases if selection is None else selection)
         if len(groups) != len(self.groups):

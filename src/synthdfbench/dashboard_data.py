@@ -139,11 +139,15 @@ class DashboardStore:
                         saved = self.read_saved_report(key, path.name)
                         live = data["report"]
                         current = None if data["run_error"] else {
-                            row["run"]["run_id"]: row["run_sha256"] for row in (live["rows"] if live else [])
+                            row["run"]["run_id"]: (row["run_sha256"], tuple(
+                                item["sha256"] for item in row.get("attribution_corrections", [])
+                            )) for row in (live["rows"] if live else [])
                             if row["run"] and (saved.tool_filter is None
                                 or row["run"]["tool"]["name"].casefold() == saved.tool_filter.casefold())
                                 and (saved.case_filter is None or row["case_id"] in saved.case_filter)}
-                        previous = {row.run.run_id: row.run_sha256 for row in saved.rows if row.run}
+                        previous = {row.run.run_id: (row.run_sha256, tuple(
+                            item.sha256 for item in row.attribution_corrections
+                        )) for row in saved.rows if row.run}
                         item.update(report_id=saved.report_id, created_at=saved.created_at.isoformat(),
                                     status="current" if previous == current else "snapshot",
                                     case_filter=saved.case_filter,

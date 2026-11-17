@@ -1,0 +1,7 @@
+group_id,severity,status,error,attempts
+GROUP-4FCD7D5C04E0,0.25,failed,SQLite Application viewer failed for file71: SQLITE_CORRUPT database disk image is malformed.,1
+GROUP-4FCD7D5C04E0,0.25,failed,SQLite Application viewer failed to display file26: SQLITE_CORRUPT database disk image is malformed; no valid urls table/export available.,1
+GROUP-4FCD7D5C04E0,0.5,failed,SQLite Application viewer failed for file41: SQLITE_CORRUPT database disk image is malformed.,1
+GROUP-4FCD7D5C04E0,0.5,failed,SQLite Application viewer failed for file86: SQLITE_CORRUPT database disk image is malformed.,1
+GROUP-F52D2745F522,0.25,failed,open: DatabaseError: database disk image is malformed,2
+GROUP-F52D2745F522,0.5,failed,open: DatabaseError: database disk image is malformed,2

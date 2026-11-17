@@ -142,6 +142,22 @@ records actual outcomes and writes reports. Read [the smoke guide](smoke-test.md
 Verify image packaging separately with [Sleuth Kit](fat16-image.md#independent-sleuth-kit-verification),
 then perform a manual Autopsy experiment when evaluating Autopsy.
 
+For the bounded **Member 5 study**, first complete the installation and smoke
+check above. Install the plotting extra, then prepare the study inputs:
+
+~~~powershell
+.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[analysis]"
+.venv\Scripts\python.exe scripts\run_member5_study.py --prepare-only
+~~~
+
+This creates inputs without claiming tool results. The external methods use
+separately installed **Autopsy 4.23.1** and **Sleuth Kit 4.15.0**; their downloaded
+program folders are excluded from Git. Follow [the companion study steps](member5-companion-study.md)
+to run the image/SQLite method and load the native case, [record actual Autopsy
+observations](member5-autopsy-recording.md), then [generate the consolidated
+analysis](member5-analysis.md). The [study protocol](member5-study-protocol.md)
+defines the selected cases, scoring targets and interpretation limits.
+
 ## 7. Verify a handover and publish deliberately
 
 Use a fresh source directory and normally installed environment for handover

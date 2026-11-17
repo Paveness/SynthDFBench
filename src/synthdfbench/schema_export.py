@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from .config import Settings
+from .correction_models import RunAttributionCorrection
 from .experiment_models import ExperimentManifest
 from .models import EvaluationReport, GroundTruth, Manifest, MutationLog
 from .report_models import ExperimentReport
@@ -14,6 +15,7 @@ SCHEMAS = {
     "mutation": MutationLog, "evaluation": EvaluationReport, "experiment": ExperimentManifest,
     "expected_results": WalExpectedResults,
     "tool_run": ToolRun,
+    "run_attribution_correction": RunAttributionCorrection,
     "experiment_report": ExperimentReport,
     "robustness_report": RobustnessReport,
 }

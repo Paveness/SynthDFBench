@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import AwareDatetime, Field, TypeAdapter
+from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
 
 from . import __version__
 from .errors import SynthDFBenchError
@@ -79,7 +79,7 @@ class RobustnessSummary(Contract):
 
 
 class RobustnessReport(Contract):
-    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
+    schema_version: Literal["1.0", "1.1", "1.2", "1.3"] = "1.3"
     report_id: ReportID
     created_at: AwareDatetime
     framework_version: str
@@ -89,6 +89,14 @@ class RobustnessReport(Contract):
     sources: list[ExperimentReport]
     summaries: list[RobustnessSummary]
     interpretation: list[str]
+
+    @model_validator(mode="after")
+    def corrections_require_current_contract(self):
+        if self.schema_version != "1.3" and any(
+            row.attribution_corrections for source in self.sources for row in source.rows
+        ):
+            raise ValueError("attribution corrections require robustness report schema version 1.3")
+        return self
 
 
 def _conditions(source: ExperimentReport, group: ReportGroup, row: ReportRow) -> dict:

@@ -16,10 +16,10 @@ From the repository directory in PowerShell:
 .venv\Scripts\python.exe -m pytest tests src/synthdfbench/contrib/member3/test_scripts -q
 ```
 
-The local environment was configured with the existing bundled Python 3.12.14,
-SQLite 3.53.1, Pydantic 2.13.5 and Faker 40.40.0. A new clone needs its own virtual
-environment. Member 3's page-overwrite and WAL code require SQLite DBSTAT; ordinary
-Python installations may omit it. Check with:
+Use the supported Python 3.12.14 / SQLite 3.53.1 recipe in
+[setup and handover](setup-and-handover.md), with Pydantic 2.13.5 and Faker 40.40.0.
+A new clone needs its own virtual environment. Member 3's page-overwrite code
+requires SQLite DBSTAT; ordinary Python installations may omit it. Check with:
 
 ```powershell
 python -c 'import sqlite3; print(sqlite3.sqlite_version); print(sqlite3.connect(":memory:").execute("select sqlite_compileoption_used(?)", ("ENABLE_DBSTAT_VTAB",)).fetchone())'
@@ -51,8 +51,11 @@ python -m synthdfbench evaluate cases\CASE-YOUR-CASE --results autopsy-history.c
 
 The example selects URL + timestamp for identity and URL, title and timestamp for
 comparison. That is a restricted task: it does not test visit counts or synthetic
-IDs. Duplicate truth keys are rejected; add more key fields if necessary. No real
-Autopsy export was supplied for this implementation. Fixtures are synthetic, and
+IDs. Duplicate truth keys are rejected; add more key fields if necessary.
+The current [Member 5 protocol](member5-study-protocol.md) uses actual native
+SQLite-viewer exports, with explicit raw table headers rather than these
+web-history aliases. Preserve their native source trace with the
+[recording script](member5-autopsy-recording.md). General adapter fixtures remain synthetic, and
 locale-specific dates, mixed report sections, TSV/Excel files and all tool versions
 are not supported automatically. Convert display dates to one of the declared
 formats or add a tested adapter for an actual export. Header references:
@@ -177,10 +180,11 @@ and records reader errors separately. Generated data is ignored by Git.
 |---|---|
 | Member 1 | Existing `evaluate_case`, `record_tool_run` and new `generate_robustness_report` can be called from an API or frontend |
 | Member 2 | Framework `GroundTruth`: unique string IDs and scalar semantic fields; specify timestamp units/timezone |
-| Member 3 | Integrated generator + two standalone mutation bridges; WAL modules preserved for later bundle integration |
-| Member 4 | Existing manifest/case hashes remain authoritative; `zip-bundle` is still a ZIP container, not a forensic disk image |
-| Member 5 | Add fixtures from actual tool exports, validate mappings/time precision, then run controlled cross-tool experiments |
+| Member 3 | Standalone history/visits profiles and page mutations; integrated WAL-tail truncation has independent retained-prefix expectations |
+| Member 4 | Manifest/case hashes remain authoritative; `fat16-image` supplies real MBR/FAT16 images, while `zip-bundle` remains transport |
+| Member 5 | Validate actual exports and source attribution, record complete outcomes, then generate comparison tables, curves and failure analysis |
 
-The frontend can display `EvaluationReport.diagnostics` and the report artifacts
-without implementing scoring itself. No frontend files were changed. AXIOM/FTK
-support requires actual export examples and remains future work.
+The frontend displays evaluation diagnostics and correction-qualified attempts
+using the same scoring services. See [study analysis](member5-analysis.md) for
+case-balanced summaries, repeated attempts, coverage and failure interpretation.
+AXIOM/FTK support requires actual export examples and remains future work.

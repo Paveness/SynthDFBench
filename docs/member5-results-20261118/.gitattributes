@@ -1,0 +1,2 @@
+# Generated evidence snapshots retain exact bytes and generator whitespace.
+* -text -whitespace

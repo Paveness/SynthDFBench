@@ -1,0 +1,122 @@
+{
+  "status": "complete_declared_matrix",
+  "scope": "Bounded active-URL extraction/field-fidelity and retained-prefix WAL task; not general forensic recovery.",
+  "expected_case_method_combinations": 36,
+  "covered_combinations": 36,
+  "missing_combinations": 0,
+  "recorded_attempts": 36,
+  "scored_attempts": 28,
+  "statuses": {
+    "success": 28,
+    "failed": 8
+  },
+  "methods": {
+    "Autopsy SQLite viewer": {
+      "recorded_attempts": 18,
+      "unique_cases": 18,
+      "scored_attempts": 14,
+      "statuses": {
+        "success": 14,
+        "failed": 4
+      },
+      "processing_profiles": {
+        "raw": 18
+      },
+      "versions": [
+        "4.23.1"
+      ]
+    },
+    "TSK + Python sqlite3 active URLs query": {
+      "recorded_attempts": 18,
+      "unique_cases": 18,
+      "scored_attempts": 14,
+      "statuses": {
+        "success": 14,
+        "failed": 4
+      },
+      "processing_profiles": {
+        "raw": 18
+      },
+      "versions": [
+        "The Sleuth Kit ver 4.15.0; Python 3.12.14; SQLite 3.53.1"
+      ]
+    }
+  },
+  "source_snapshot_sha256": "374a4cf08764987f35f95a30bd467d7789f1eb6f6ba87ba338bdaa25d449e9f3",
+  "per_experiment_reports": [
+    {
+      "experiment_id": "EXP-M5-TRUNC-S01",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-TRUNC-S01\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "6632cdcf40cb747b7f7147ddeef36e734f4d58e3986e36747d671fa7f42fa5c1"
+    },
+    {
+      "experiment_id": "EXP-M5-TRUNC-S02",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-TRUNC-S02\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "12aaf5f204eb7672cf85ef12abc559619aea3bee2450b4cc9ca8cc689c33a6e9"
+    },
+    {
+      "experiment_id": "EXP-M5-OVER-S01",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-OVER-S01\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "77313fe5dd793b287040595b8311e623613d190d73216971966eb3cb98914ccf"
+    },
+    {
+      "experiment_id": "EXP-M5-OVER-S02",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-OVER-S02\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "218ec1e582e62e38e65b78c4819a5e2f7d2b99a136e13abcf2a7348e776a38dd"
+    },
+    {
+      "experiment_id": "EXP-M5-WAL-S01",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-WAL-S01\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "f0886a52687f66872a1c912590f0f4d2f4bb3fbc91bd66b344cafbc30dc385be"
+    },
+    {
+      "experiment_id": "EXP-M5-WAL-S02",
+      "directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\EXP-M5-WAL-S02\\reports\\REPORT-M5-FINAL-COMBINED",
+      "report_sha256": "d26b1ff116450a7032cee2490f70865075dd373c20ac19c4ef5e0ecf36dec01f"
+    }
+  ],
+  "robustness_report": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\reports\\REPORT-M5-FINAL-ROBUSTNESS",
+  "robustness_report_sha256": "3849883ed8b10a28d7a34483c649b10c31d5a3e8486bb4f4a1a5845700ebe3ac",
+  "analysis_directory": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\analysis-final",
+  "analysis_json_sha256": "2ebb782ec60320e3988d979af8266af39d5cf184b16ae180dd2cb7a2b7e2f2db",
+  "figures": [
+    {
+      "conditions_sha256": "13e32f01c52bf926ee63fa62900209a748aa067ce8a0cbd2ea2f3382020b136d",
+      "group_id": "GROUP-13E32F01C52B",
+      "png": "figures/group-13e32f01c52b.png",
+      "svg": "figures/group-13e32f01c52b.svg"
+    },
+    {
+      "conditions_sha256": "4126e3a8dec857ff18036cc9e140ec0f592e5b5beae8197af9317100b5918888",
+      "group_id": "GROUP-4126E3A8DEC8",
+      "png": "figures/group-4126e3a8dec8.png",
+      "svg": "figures/group-4126e3a8dec8.svg"
+    },
+    {
+      "conditions_sha256": "5dd9fed850cc49af12cb02888a714ddda31bca03da72d6fb69365077d1bafd92",
+      "group_id": "GROUP-5DD9FED850CC",
+      "png": "figures/group-5dd9fed850cc.png",
+      "svg": "figures/group-5dd9fed850cc.svg"
+    },
+    {
+      "conditions_sha256": "753a04428dba8057e69cff4822f7ee0ff46dffb5dcf260d80eb612a08fe81bf9",
+      "group_id": "GROUP-753A04428DBA",
+      "png": "figures/group-753a04428dba.png",
+      "svg": "figures/group-753a04428dba.svg"
+    },
+    {
+      "conditions_sha256": "799e7ffd36ffcba4929b341b2a755b0113a693667e3b0c8495f0f150f418a184",
+      "group_id": "GROUP-799E7FFD36FF",
+      "png": "figures/group-799e7ffd36ff.png",
+      "svg": "figures/group-799e7ffd36ff.svg"
+    },
+    {
+      "conditions_sha256": "c6f993f3045dbb1098dbe7fb0e63718ccb56fd61d6d83c1f0df3d349a11a0e67",
+      "group_id": "GROUP-C6F993F3045D",
+      "png": "figures/group-c6f993f3045d.png",
+      "svg": "figures/group-c6f993f3045d.svg"
+    }
+  ],
+  "clean_install_handover": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\handover-final\\handover-summary.json",
+  "qualification": "Completed observations include failed attempts without numeric scores; matrix completion is distinct from successful extraction."
+}

@@ -1,0 +1,37 @@
+experiment_id,seed,generator,mutator,case_id,role,severity,expected_tool,recorded_attempts,scored_attempts,repeated_attempts,condition_groups,success_attempts,partial_attempts,failed_attempts,coverage_status
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-799E7FFD36FF""]",1,0,0,scored
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-5DD9FED850CC""]",1,0,0,scored
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-M001,corrupted,0.25,Autopsy SQLite viewer,1,0,0,"[""GROUP-4FCD7D5C04E0""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,0,0,"[""GROUP-F52D2745F522""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-M002,corrupted,0.5,Autopsy SQLite viewer,1,0,0,"[""GROUP-4FCD7D5C04E0""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S01,12345,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S01-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,0,0,"[""GROUP-F52D2745F522""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-799E7FFD36FF""]",1,0,0,scored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-5DD9FED850CC""]",1,0,0,scored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-M001,corrupted,0.25,Autopsy SQLite viewer,1,0,0,"[""GROUP-4FCD7D5C04E0""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,0,0,"[""GROUP-F52D2745F522""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-M002,corrupted,0.5,Autopsy SQLite viewer,1,0,0,"[""GROUP-4FCD7D5C04E0""]",0,0,1,recorded_unscored
+EXP-M5-TRUNC-S02,67890,sqlite-chrome-history,member3-database-truncation,CASE-M5-TRUNC-S02-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,0,0,"[""GROUP-F52D2745F522""]",0,0,1,recorded_unscored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-M001,corrupted,0.25,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-M002,corrupted,0.5,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S01,12345,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S01-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-M001,corrupted,0.25,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-M002,corrupted,0.5,Autopsy SQLite viewer,1,1,0,"[""GROUP-753A04428DBA""]",1,0,0,scored
+EXP-M5-OVER-S02,67890,sqlite-chrome-history,member3-partial-page-overwrite,CASE-M5-OVER-S02-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-4126E3A8DEC8""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-M001,corrupted,0.25,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-M002,corrupted,0.5,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S01,12345,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S01-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-CONTROL,control,0.0,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-CONTROL,control,0.0,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-M001,corrupted,0.25,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-M001,corrupted,0.25,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-M002,corrupted,0.5,Autopsy SQLite viewer,1,1,0,"[""GROUP-13E32F01C52B""]",1,0,0,scored
+EXP-M5-WAL-S02,67890,sqlite-chrome-wal,sqlite-wal-tail-truncate,CASE-M5-WAL-S02-M002,corrupted,0.5,TSK + Python sqlite3 active URLs query,1,1,0,"[""GROUP-C6F993F3045D""]",1,0,0,scored

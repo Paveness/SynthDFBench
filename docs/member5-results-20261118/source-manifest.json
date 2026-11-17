@@ -1,0 +1,29 @@
+{
+  "snapshot_date_singapore": "2026-11-18",
+  "scope": "Compact actual findings from the completed 36-outcome bounded study; raw evidence/native case are delivered separately.",
+  "full_analysis_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\analysis-final",
+  "full_raw_experiments_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\experiments",
+  "full_raw_results_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results",
+  "native_case_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\Autopsy-M5-20261118\\SDFB-M5-20261118_2026_11_18_02_26_42",
+  "separate_delivery_directory_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench-Member5-Delivery-20261118",
+  "delivery_qualification": "Consult the separate delivery manifest/checksums for archive integrity; this source snapshot contains no raw case images or native case database.",
+  "clean_install_handover_machine_local": "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\handover-release",
+  "machine_path_qualification": "Absolute paths in study metadata describe the originating machine; they are not portable GitHub links. Receive the separate archive and relink restored Autopsy image paths as needed.",
+  "source_analysis_sha256": "2ebb782ec60320e3988d979af8266af39d5cf184b16ae180dd2cb7a2b7e2f2db",
+  "source_final_summary_sha256": "a2b16d9a4967573b5d2819cebb643cc96f2c0c26eeb330de524fbb8591633bdb",
+  "coverage": {
+    "declared_case_method_combinations": 36,
+    "recorded_attempts": 36,
+    "scored_attempts": 28,
+    "failed_attempts": 8,
+    "missing_combinations": 0
+  },
+  "snapshot_byte_policy": "Original generated files are copied byte for byte; snapshot-local Git attributes preserve CSV CRLF and all other payload bytes.",
+  "previous_handover_snapshots_machine_local": [
+    "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\handover",
+    "C:\\Users\\xuxiz\\Documents\\SIT\\Digital Forensics\\Project\\SynthDFBench\\results\\member5-study-20261118\\handover-final"
+  ],
+  "handover_reference_qualification": "The original generated study manifest retains its historical handover-final reference. The latest release check above includes the final source whitespace cleanup and verifies all 96 package files against the wheel and installed environment.",
+  "release_wheel_sha256": "1610f8f1a6da98e5d070f41773206771e7a4063702f0875169558264dbbd84ca",
+  "release_package_files_verified": 96
+}

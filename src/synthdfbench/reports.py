@@ -21,6 +21,7 @@ from .report_models import ExperimentReport, ReportGroup, ReportID, ReportRow, s
 from .storage import read_model, safe_file, sha256, staged_directory, write_json
 from .tool_run_models import ToolRun
 from .tool_runs import validate_tool_run
+from .corrections import resolve_run_attribution
 
 
 def _canonical(value) -> str:
@@ -80,9 +81,10 @@ def collect_experiment_report(
                 or preliminary.experiment.experiment_id != experiment.experiment_id
                 or preliminary.case.case_id not in cases):
             raise SynthDFBenchError(f"run does not belong to selected experiment: {directory.name}")
-        run = validate_tool_run(directory,
+        resolved = resolve_run_attribution(directory,
             case_dir=experiment_dir / cases[preliminary.case.case_id].case_path,
             experiment_dir=experiment_dir)
+        run = resolved.effective
         if sha256(record_path) != before_hash:
             raise SynthDFBenchError("run changed while collecting report")
         if run.run_id in seen_ids:
@@ -93,7 +95,7 @@ def collect_experiment_report(
         if tool is not None and run.tool.name.casefold() != tool.casefold():
             continue
         evaluation = read_model(safe_file(directory, run.evaluation.path), EvaluationReport) if run.evaluation else None
-        selected.append((directory.resolve(), before_hash, run, evaluation))
+        selected.append((directory.resolve(), before_hash, run, evaluation, resolved.chain))
     if not selected:
         raise SynthDFBenchError("no matching recorded runs for the selected cases and tool; check --case-id/--tool/--runs-dir or record an attempt first")
 
@@ -114,7 +116,7 @@ def collect_experiment_report(
             if not attempts:
                 rows.append(ReportRow(group_id=group.group_id, case_id=case.case_id, role=case.role,
                                       severity=case.severity, status="not_recorded", comparison="not_recorded"))
-            for directory, run_hash, run, evaluation in attempts:
+            for directory, run_hash, run, evaluation, corrections in attempts:
                 control_id, delta = None, None
                 if evaluation is None:
                     comparison = "not_scored"
@@ -132,7 +134,7 @@ def collect_experiment_report(
                         comparison = "multiple_matching_controls" if matching else "no_matching_scored_control"
                 rows.append(ReportRow(group_id=group.group_id, case_id=case.case_id, role=case.role,
                     severity=case.severity, status=run.status, run_directory=str(directory), run_sha256=run_hash,
-                    run=run, evaluation=evaluation, control_run_id=control_id,
+                    run=run, evaluation=evaluation, attribution_corrections=corrections, control_run_id=control_id,
                     f1_change_from_control=delta, comparison=comparison))
 
     interpretation = [
@@ -158,6 +160,8 @@ def collect_experiment_report(
             "Scores in processed rows apply to explicitly derived CSV values after the recorded "
             "quote-only transformation; they are not CSV-conformance passes for the raw export."
         )
+    if any(row.attribution_corrections for row in rows):
+        interpretation.append("Input-attribution corrections describe the same original attempts, counted once under their original run IDs. Original records, exports and scores remain preserved; correction evidence and reasons are retained with each row.")
     return ExperimentReport(report_id=report_id, created_at=datetime.now(timezone.utc),
         framework_version=__version__, experiment_directory=str(experiment_dir), experiment_sha256=experiment_hash,
         experiment=experiment, runs_directory=str(runs_dir), tool_filter=tool, case_filter=case_filter,
@@ -218,6 +222,12 @@ def render_markdown(report: ExperimentReport) -> str:
             f"Error/limitation: {_cell(run.error)}. Notes: {_cell(run.notes)}.", "",
             f"Source directory: {_cell(row.run_directory)}", "",
             f"run.json SHA-256: {row.run_sha256}", ""]
+        for snapshot in row.attribution_corrections:
+            correction = snapshot.correction
+            lines += [f"Input attribution correction: {_cell(correction.correction_id)}. Same original attempt; not another execution.", "",
+                f"Original input: {correction.before.input_kind}; effective input: {correction.after.input_kind}. Operator: {_cell(correction.operator)}.", "",
+                f"Reason: {_cell(correction.reason)}. Basis: {_cell(correction.basis)}.", "",
+                f"Correction SHA-256: {snapshot.sha256}. Observed source SHA-256: {correction.observed_input_sha256}.", ""]
         if run.results:
             lines += [f"Raw export: {_cell(run.results.original_name)}. SHA-256: {run.results.sha256}.", ""]
         if run.result_processing:
@@ -253,7 +263,7 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
               "f1_change_from_control", "comparison", "error", "notes", "performed_at", "recorded_at",
               "run_directory", "run_sha256", "raw_export", "raw_export_sha256",
               "result_processing", "derived_export", "derived_export_sha256",
-              "changed_record_ids", "evaluator", "evaluator_version", "matching_policy"]
+              "changed_record_ids", "evaluator", "evaluator_version", "matching_policy", "attribution_corrections_json"]
     groups = {group.group_id: group for group in report.groups}
     selected_ids = report.case_filter if report.case_filter is not None else [case.case_id for case in report.experiment.cases]
     with path.open("x", encoding="utf-8", newline="") as stream:
@@ -262,6 +272,7 @@ def write_csv(path: Path, report: ExperimentReport) -> None:
         for row in report.rows:
             group, run, evaluation = groups[row.group_id], row.run, row.evaluation
             values = dict(experiment_id=report.experiment.experiment_id, group_id=row.group_id,
+                attribution_corrections_json=_canonical([item.model_dump(mode="json") for item in row.attribution_corrections]),
                 case_filter_json=_canonical(selected_ids), selected_case_count=len(selected_ids),
                 total_case_count=len(report.experiment.cases),
                 tool=group.tool.name, tool_version=group.tool.version,
@@ -320,10 +331,11 @@ def generate_experiment_report(
         cases = {case.case_id: case for case in report.experiment.cases}
         for row in report.rows:
             if row.run is not None:
-                current = validate_tool_run(Path(row.run_directory),
+                current = resolve_run_attribution(Path(row.run_directory),
                     case_dir=Path(report.experiment_directory) / cases[row.case_id].case_path,
                     experiment_dir=Path(report.experiment_directory))
-                if current != row.run or sha256(Path(row.run_directory) / "run.json") != row.run_sha256:
+                if (current.effective != row.run or current.chain != row.attribution_corrections
+                        or sha256(Path(row.run_directory) / "run.json") != row.run_sha256):
                     raise SynthDFBenchError("source run changed while building report")
     logging.getLogger("synthdfbench.reports").info("published %s from verified manual run records", report.report_id)
     return destination

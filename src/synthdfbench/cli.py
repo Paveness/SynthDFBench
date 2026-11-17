@@ -112,6 +112,29 @@ def parser() -> argparse.ArgumentParser:
     validate_run.add_argument("run_dir", type=Path)
     validate_run.add_argument("--case-dir", type=Path, help="Override if the original case has moved")
     validate_run.add_argument("--experiment-dir", type=Path, help="Override experiment location if needed")
+    correct_input = commands.add_parser(
+        "correct-run-input", help="Append a supported input-attribution correction for the same actual attempt",
+    )
+    correct_input.add_argument("run_dir", type=Path)
+    correct_input.add_argument("--input-kind", choices=("artifact", "evidence"), required=True)
+    correct_input.add_argument("--reason", required=True, help="Why the original attribution needs correction")
+    correct_input.add_argument("--operator", required=True, help="Examiner making the correction")
+    correct_input.add_argument("--basis", required=True, help="External observation connecting this source to the same actual attempt")
+    correct_input.add_argument("--observed-input-sha256", required=True, help="Observed source SHA-256; must match the corrected primary input")
+    correct_input.add_argument("--support-file", type=Path, action="append", required=True,
+                               help="Supporting source report/log; repeatable; at least one required")
+    correct_input.add_argument("--same-attempt", action="store_true", required=True,
+                               help="Explicitly attest this corrects the same actual execution, not a new tool run")
+    correct_input.add_argument("--correction-id", help="CORR- followed by 1-40 uppercase letters, digits, _ or -")
+    correct_input.add_argument("--previous-correction-id", help="Current final correction ID, required when already corrected")
+    correct_input.add_argument("--case-dir", type=Path, help="Override if the original case has moved")
+    correct_input.add_argument("--experiment-dir", type=Path, help="Override experiment location if needed")
+    inspect_corrections = commands.add_parser(
+        "inspect-corrections", help="Verify and print original/effective run attribution and correction provenance as JSON",
+    )
+    inspect_corrections.add_argument("run_dir", type=Path)
+    inspect_corrections.add_argument("--case-dir", type=Path, help="Override if the original case has moved")
+    inspect_corrections.add_argument("--experiment-dir", type=Path, help="Override experiment location if needed")
     report = commands.add_parser("report-experiment", help="Combine verified recorded attempts into Markdown, CSV and JSON")
     report.add_argument("experiment_dir", type=Path)
     report.add_argument("--runs-dir", type=Path, help="Default: results/<experiment-ID>/runs")
@@ -219,6 +242,19 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "validate-run":
             record = validate_tool_run(args.run_dir, case_dir=args.case_dir, experiment_dir=args.experiment_dir)
             print(f"Verified {record.run_id}: case={record.case.case_id} status={record.status}")
+        elif args.command == "correct-run-input":
+            from .corrections import correct_run_attribution
+            print(correct_run_attribution(
+                args.run_dir, input_kind=args.input_kind, reason=args.reason, operator=args.operator,
+                basis=args.basis, observed_input_sha256=args.observed_input_sha256,
+                supporting_files=args.support_file, same_attempt=args.same_attempt,
+                correction_id=args.correction_id, previous_correction_id=args.previous_correction_id,
+                case_dir=args.case_dir, experiment_dir=args.experiment_dir,
+            ))
+        elif args.command == "inspect-corrections":
+            from .corrections import resolve_run_attribution
+            resolved = resolve_run_attribution(args.run_dir, case_dir=args.case_dir, experiment_dir=args.experiment_dir)
+            print(resolved.model_dump_json(indent=2))
         elif args.command == "report-experiment":
             print(generate_experiment_report(args.experiment_dir, runs_dir=args.runs_dir,
                 tool=args.tool, output_dir=args.output_dir, report_id=args.report_id, case_ids=args.case_ids))
