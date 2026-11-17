@@ -108,6 +108,8 @@ For a clean **100-URL Chrome-style history** baseline, follow the
 existing generator and generic CSV evaluator, with an independent reference key
 and a manual Autopsy SQLite-viewer export.
 
+For a paired SQLite database/WAL exercise with independently defined committed-prefix answers, follow the [SQLite WAL walkthrough](docs/sqlite-wal.md).
+
 For a matching **100-URL control and one truncated Chrome-style database**, follow
 the [Chrome truncation walkthrough](docs/chrome-truncation-test.md) to test both
 with the same Autopsy procedure and record their actual outcomes.

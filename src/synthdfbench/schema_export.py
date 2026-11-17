@@ -7,10 +7,12 @@ from .report_models import ExperimentReport
 from .robustness import RobustnessReport
 from .storage import write_json
 from .tool_run_models import ToolRun
+from .wal_models import WalExpectedResults
 
 SCHEMAS = {
     "config": Settings, "manifest": Manifest, "ground_truth": GroundTruth,
     "mutation": MutationLog, "evaluation": EvaluationReport, "experiment": ExperimentManifest,
+    "expected_results": WalExpectedResults,
     "tool_run": ToolRun,
     "experiment_report": ExperimentReport,
     "robustness_report": RobustnessReport,

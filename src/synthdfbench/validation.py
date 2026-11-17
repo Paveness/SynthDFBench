@@ -46,5 +46,18 @@ def validate_case(root: Path) -> Manifest:
     checksums = safe_file(root, "checksums.sha256").read_text(encoding="utf-8")
     if checksums != expected_checksums:
         raise SynthDFBenchError("checksums.sha256 disagrees with the case")
+    from .plugins.sqlite_wal import GENERATOR, MUTATOR
+    is_wal = manifest.plugins.generator.name == GENERATOR
+    if is_wal != (manifest.plugins.mutator.name == MUTATOR) or is_wal != (manifest.schema_version == "1.1"):
+        raise SynthDFBenchError("WAL generator, mutator and manifest version must agree")
+    if is_wal:
+        if (manifest.clean.format != "sqlite-wal" or manifest.mutated.format != "sqlite-wal"
+                or manifest.clean.primary != "artifacts/clean/history.sqlite"
+                or manifest.mutated.primary != "artifacts/mutated/history.sqlite"
+                or set(manifest.clean.files) != {"artifacts/clean/history.sqlite", "artifacts/clean/history.sqlite-wal"}
+                or set(manifest.mutated.files) != {"artifacts/mutated/history.sqlite", "artifacts/mutated/history.sqlite-wal"}):
+            raise SynthDFBenchError("WAL case must inventory exactly the adjacent database/WAL pair")
+        from .wal_expectations import validate_expected_results
+        validate_expected_results(root, manifest)
     return manifest
 

@@ -59,7 +59,12 @@ def default_registry() -> Registry:
         Member3PartialPageOverwriteMutator,
     )
 
+    from .sqlite_wal import SQLiteChromeWALGenerator, SQLiteWALTailTruncationMutator, SQLiteWALURLsCSVEvaluator
+
     registry = Registry()
+    registry.register("generator", SQLiteChromeWALGenerator())
+    registry.register("mutator", SQLiteWALTailTruncationMutator())
+    registry.register("evaluator", SQLiteWALURLsCSVEvaluator())
     registry.register("generator", SQLiteDemoGenerator())
     registry.register("generator", SQLiteExtractionGenerator())
     registry.register("generator", SQLiteChromeHistoryGenerator())

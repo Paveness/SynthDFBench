@@ -96,6 +96,17 @@ class DashboardStore:
                 "artifact_file": str(safe_file(root, case.artifact_path)),
                 "evidence_file": str(safe_file(root, case.evidence_path)),
                 "artifact_format": manifest.mutated.format})
+            if experiment.plugins.generator.name == "sqlite-chrome-wal":
+                from .wal_expectations import validate_expected_results
+                from .plugins.sqlite_wal import EVALUATOR
+                expected = validate_expected_results(case_root, manifest)
+                data["cases"][-1]["wal_task"] = {
+                    "task_id": expected.task_id, "evaluator": EVALUATOR,
+                    "retained_commits": expected.retained_commits, "total_commits": expected.total_commits,
+                    "expected_rows": len(expected.expected_records),
+                    "expected_sha256": sha256(case_root / "expected_results.json"),
+                    "wal_file": str(safe_file(case_root, "artifacts/mutated/history.sqlite-wal")),
+                    "scope": "Extract active URL rows from this committed WAL prefix; this does not test deleted-record carving."}
             if experiment.plugins.generator.name == "sqlite-chrome-visits":
                 from .plugins.chrome_visits import test_description
                 try:

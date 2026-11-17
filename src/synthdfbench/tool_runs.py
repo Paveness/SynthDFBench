@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import hashlib
+import json
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -74,13 +76,44 @@ def _capture(root: Path, item: CapturedFile) -> None:
         raise SynthDFBenchError("output changed while recording; no run published")
 
 
-def _check_evaluation(report: EvaluationReport, case: CaseReference, results: CapturedFile) -> None:
+def _check_evaluation(report: EvaluationReport, case: CaseReference, results: CapturedFile, case_dir: Path) -> None:
     if report.case_id != case.case_id:
         raise SynthDFBenchError("evaluation belongs to a different case")
     if report.ground_truth_sha256 != case.ground_truth_sha256:
         raise SynthDFBenchError("evaluation ground-truth hash does not match the selected case")
+    from .wal_expectations import validate_evaluation_target
+    validate_evaluation_target(report, case_dir, validate_case(case_dir))
     if report.results_sha256 != results.sha256 or report.results_name != results.original_name:
         raise SynthDFBenchError("evaluation export name or hash does not match the selected results")
+
+
+def _check_wal_score(report: EvaluationReport, case_dir: Path, manifest, results: CapturedFile, path: Path) -> None:
+    """Recompute the fixed WAL task against the archived export before trusting a score."""
+    from .ids import stage_seed
+    from .models import EmptyOptions, GroundTruth
+    from .plugins.base import PluginContext
+    from .plugins.sqlite_wal import SQLiteWALURLsCSVEvaluator, records_for_truth
+    from .wal_models import WalExpectedResults
+
+    expected = read_model(safe_file(case_dir, "expected_results.json"), WalExpectedResults)
+    truth = read_model(safe_file(case_dir, "ground_truth.json"), GroundTruth)
+    truth = truth.model_copy(update={"records": records_for_truth(expected.expected_records)})
+    with tempfile.TemporaryDirectory(prefix="synthdfbench-wal-score-check-") as scratch:
+        context = PluginContext(manifest.case_id, stage_seed(manifest.config.seed, "evaluator"),
+                                Path(scratch), logging.getLogger("synthdfbench.tool_runs"))
+        computed = SQLiteWALURLsCSVEvaluator().evaluate(context, truth, path, EmptyOptions())
+    if sha256(path) != results.sha256:
+        raise SynthDFBenchError("WAL export changed while verifying its evaluation")
+    diagnostics = dict(computed.diagnostics or {})
+    diagnostics["wal_task"].update(retained_commits=expected.retained_commits,
+        total_commits=expected.total_commits, expected_sha256=sha256(case_dir / "expected_results.json"))
+    recorded = dict(report.diagnostics or {})
+    recorded.pop("result_processing", None)  # Independently checked by _check_processing_evaluation.
+    canonical = lambda value: json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    policy = report.matching_policy.removesuffix(PROCESSING_POLICY_SUFFIX)
+    if (report.metrics != computed.metrics or policy != computed.matching_policy
+            or canonical(recorded) != canonical(diagnostics)):
+        raise SynthDFBenchError("WAL evaluation does not reproduce from the captured export and expected results")
 
 
 def _check_processing_evaluation(report: EvaluationReport, record: ToolRun) -> None:
@@ -158,7 +191,7 @@ def record_tool_run(
     if evaluation is not None:
         report = read_model(Path(evaluation.source_path), EvaluationReport)
         assert results is not None
-        _check_evaluation(report, case, results)
+        _check_evaluation(report, case, results, case_dir)
         metrics = report.metrics
     captured_attachments = [_snapshot(path, f"attachments/{index:03d}-{relative_path(path.name)}")
                             for index, path in enumerate(attachments or [], 1)]
@@ -221,7 +254,7 @@ def record_tool_run(
                     "diagnostics": diagnostics,
                 })
                 write_json(report_path, report, overwrite=True)
-            _check_evaluation(report, case, evaluation_results)
+            _check_evaluation(report, case, evaluation_results, case_dir)
             # This report is created by this recording operation, not copied from a prior file.
             evaluation = CapturedFile(path="evaluation.json", original_name="evaluation.json",
                                       source_path=str(destination / "evaluation.json"),
@@ -279,8 +312,11 @@ def validate_tool_run(
         expected_results = (record.result_processing.derived
                             if record.result_processing else record.results)
         assert expected_results is not None
-        _check_evaluation(report, record.case, expected_results)
+        _check_evaluation(report, record.case, expected_results, case_dir)
         _check_processing_evaluation(report, record)
+        if manifest.plugins.generator.name == "sqlite-chrome-wal":
+            _check_wal_score(report, case_dir, manifest, expected_results,
+                             safe_file(root, expected_results.path))
         if report.metrics != record.metrics:
             raise SynthDFBenchError("run metrics disagree with evaluation report")
     if record.result_processing is not None:

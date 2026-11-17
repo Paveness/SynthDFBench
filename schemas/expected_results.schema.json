@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "WalPairHashes": {
+      "additionalProperties": false,
+      "properties": {
+        "database_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Database Sha256",
+          "type": "string"
+        },
+        "wal_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Wal Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_sha256",
+        "wal_sha256"
+      ],
+      "title": "WalPairHashes",
+      "type": "object"
+    },
+    "WalTransaction": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_frame": {
+          "minimum": 1,
+          "title": "Commit Frame",
+          "type": "integer"
+        },
+        "first_frame": {
+          "minimum": 1,
+          "title": "First Frame",
+          "type": "integer"
+        },
+        "new_title": {
+          "title": "New Title",
+          "type": "string"
+        },
+        "old_title": {
+          "title": "Old Title",
+          "type": "string"
+        },
+        "record_id": {
+          "minimum": 1,
+          "title": "Record Id",
+          "type": "integer"
+        },
+        "transaction_number": {
+          "minimum": 1,
+          "title": "Transaction Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "transaction_number",
+        "record_id",
+        "old_title",
+        "new_title",
+        "first_frame",
+        "commit_frame"
+      ],
+      "title": "WalTransaction",
+      "type": "object"
+    },
+    "WalURLRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "record_id": {
+          "minimum": 1,
+          "title": "Record Id",
+          "type": "integer"
+        },
+        "timestamp": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "visit_count": {
+          "minimum": 0,
+          "title": "Visit Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "record_id",
+        "url",
+        "title",
+        "visit_count",
+        "timestamp"
+      ],
+      "title": "WalURLRecord",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "baseline_records": {
+      "items": {
+        "$ref": "#/$defs/WalURLRecord"
+      },
+      "minItems": 1,
+      "title": "Baseline Records",
+      "type": "array"
+    },
+    "case_id": {
+      "pattern": "^CASE-[A-Z0-9][A-Z0-9_-]{0,74}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "clean_pair": {
+      "$ref": "#/$defs/WalPairHashes"
+    },
+    "derivation_id": {
+      "const": "wal-committed-prefix-v1",
+      "default": "wal-committed-prefix-v1",
+      "title": "Derivation Id",
+      "type": "string"
+    },
+    "expected_records": {
+      "items": {
+        "$ref": "#/$defs/WalURLRecord"
+      },
+      "minItems": 1,
+      "title": "Expected Records",
+      "type": "array"
+    },
+    "mutated_pair": {
+      "$ref": "#/$defs/WalPairHashes"
+    },
+    "original_truth_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Original Truth Sha256",
+      "type": "string"
+    },
+    "retained_commits": {
+      "maximum": 999,
+      "minimum": 0,
+      "title": "Retained Commits",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "task_id": {
+      "const": "SQLITE-WAL-URLS-001",
+      "default": "SQLITE-WAL-URLS-001",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "total_commits": {
+      "maximum": 999,
+      "minimum": 1,
+      "title": "Total Commits",
+      "type": "integer"
+    },
+    "transactions": {
+      "items": {
+        "$ref": "#/$defs/WalTransaction"
+      },
+      "maxItems": 999,
+      "minItems": 1,
+      "title": "Transactions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "baseline_records",
+    "transactions",
+    "case_id",
+    "original_truth_sha256",
+    "clean_pair",
+    "mutated_pair",
+    "total_commits",
+    "retained_commits",
+    "expected_records"
+  ],
+  "title": "WalExpectedResults",
+  "type": "object"
+}

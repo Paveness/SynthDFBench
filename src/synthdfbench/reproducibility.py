@@ -56,6 +56,12 @@ def reproduce_case(
             after = read_model(safe_file(generated, "ground_truth.json"), GroundTruth)
             if truth_content_hash(before) != truth_content_hash(after):
                 raise SynthDFBenchError("reproduction differs: semantic ground truth")
+            if original.schema_version == "1.1":
+                from .wal_expectations import validate_expected_results
+                first = validate_expected_results(case_dir, original).model_dump(exclude={"case_id", "original_truth_sha256"})
+                second = validate_expected_results(generated, candidate).model_dump(exclude={"case_id", "original_truth_sha256"})
+                if first != second:
+                    raise SynthDFBenchError("reproduction differs: WAL expected semantics or provenance")
             for path in generated.iterdir():
                 target = staging / path.name
                 if not path.resolve().is_relative_to(replay_root) or target.parent.resolve() != staging.resolve():

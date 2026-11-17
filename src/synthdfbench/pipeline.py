@@ -37,6 +37,9 @@ def generate_case(
             name=getattr(settings.run, kind).name, options=options.model_dump(mode="json")
         ).model_dump()
     config = RunConfig.model_validate(normalized)
+    from .plugins.sqlite_wal import GENERATOR as WAL_GENERATOR, MUTATOR as WAL_MUTATOR
+    if (config.generator.name == WAL_GENERATOR) != (config.mutator.name == WAL_MUTATOR):
+        raise SynthDFBenchError("sqlite-chrome-wal and sqlite-wal-tail-truncate must be used together")
     case_id = validate_case_id(case_id or new_case_id())
     seeds = {kind: stage_seed(config.seed, kind) for kind in STAGES}
     generator, generator_options = resolved["generator"]
@@ -80,6 +83,15 @@ def generate_case(
                 )
                 write_json(root / "mutation.json", mutation_log)
 
+                is_wal = config.generator.name == WAL_GENERATOR
+                if is_wal:
+                    from .wal_expectations import build_expected
+                    from .wal_models import WalFixtureMetadata
+                    if not isinstance(generated.fixture_metadata, WalFixtureMetadata):
+                        raise SynthDFBenchError("WAL generator did not supply typed fixture metadata")
+                    expected = build_expected(root, case_id, generated.fixture_metadata, generated.ground_truth, seeds["generator"])
+                    write_json(root / "expected_results.json", expected)
+
                 stage = "image_builder"
                 logger.info("case=%s stage=%s plugin=%s", case_id, stage, builder.name)
                 image = builder.build(
@@ -97,9 +109,10 @@ def generate_case(
                 evidence = prefixed(image, "evidence")
                 entries = inventory(
                     root, clean.files + changed.files + evidence.files
-                    + ["ground_truth.json", "mutation.json"],
+                    + ["ground_truth.json", "mutation.json"] + (["expected_results.json"] if is_wal else []),
                 )
                 manifest = Manifest(
+                    schema_version="1.1" if is_wal else "1.0",
                     case_id=case_id, created_at=datetime.now(timezone.utc),
                     framework_version=__version__, config=config,
                     plugins=PipelinePlugins(

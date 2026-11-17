@@ -11,6 +11,7 @@
   const completed = new Set();
   const form = $("record-form"), dialog = $("record-dialog");
   const help = {
+    "sqlite-wal-urls-csv": "Export the complete urls table as UTF-8 CSV: id, url, title, visit_count, last_visit_time. Keep the raw Chrome microsecond timestamp. All fields are scored against this case’s committed WAL prefix.",
     "sqlite-extraction-csv": "Fixed SQLITE-ACTIVE-ROWS-001 test. Export the complete extraction_records table as UTF-8 CSV. Checks every field, significant spaces and leading-zero IDs; no options needed.",
     "chrome-visits-csv": "Export the complete visits table as UTF-8 CSV with id, url, visit_time, from_visit, transition, segment_id and visit_duration. Keep raw integers; empty and uppercase NULL are the declared null values. All seven columns are scored; no options needed.",
     "demo-csv": "For our SQLite demo exports: requires record_id and every ground-truth field. Use this for the original BITFLIP experiment.",
@@ -31,7 +32,9 @@
   }
   function inputPreview() {
     const c = context?.cases.find(item => item.case_id === $("record-case").value);
-    $("record-input-path").textContent = c ? ($("record-input").value === "artifact" ? c.artifact_file : c.evidence_file) : "";
+    const kind = $("record-input").value;
+    $("record-input-path").textContent = !c || !kind ? "Choose what was actually used." : kind === "artifact"
+      ? (c.wal_task ? `Database: ${c.artifact_file}\nAdjacent WAL: ${c.wal_task.wal_file}` : c.artifact_file) : c.evidence_file;
   }
   function evaluationChoice() {
     const name = $("record-evaluator").value;
@@ -220,7 +223,7 @@
     prepared = observation ? JSON.parse(JSON.stringify(observation)) : null;
     $("record-prepared-files").hidden = !prepared;
     for (const id of ["record-export-picker", "record-normalization-field", "record-attachment-picker"]) $(id).hidden = !!prepared;
-    if (captured.chrome_visits_test) $("record-normalization-field").hidden = true;
+    if (captured.chrome_visits_test || captured.cases.find(c => c.case_id === caseId)?.wal_task) $("record-normalization-field").hidden = true;
     $("record-introduction").textContent = prepared
       ? "Review the verified SQLite extraction observation and original files. Save tool run explicitly records this supervised observation; evaluation is optional."
       : "Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.";
@@ -230,6 +233,19 @@
       option.value = c.case_id; return option;
     }));
     $("record-case").value = caseId;
+    const wal = captured.cases.find(c => c.case_id === caseId)?.wal_task;
+    const input = $("record-input");
+    const artifact = el("option", "", wal ? "Database and adjacent WAL artifact pair" : "Artifact file (for example, the SQLite database)");
+    artifact.value = "artifact";
+    const evidence = el("option", "", "Evidence package"); evidence.value = "evidence";
+    const inputOptions = [artifact, evidence];
+    if (wal && !prepared) {
+      const prompt = el("option", "", "Choose the input actually used"); prompt.value = "";
+      inputOptions.unshift(prompt);
+    }
+    input.replaceChildren(...inputOptions);
+    input.required = Boolean(wal && !prepared);
+    input.value = wal && !prepared ? "" : "artifact";
     $("record-progress").textContent = "Review your observation, then save the attempt.";
     $("record-time-help").textContent = `Time is entered in your browser’s timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}) and saved with a timezone. Leave blank if not recorded.`;
     if (prepared) {
@@ -258,7 +274,7 @@
         const option = el("option", "", `${plugin.name} · ${plugin.version}`); option.value = plugin.name; $("record-evaluator").append(option);
       });
       // Use the captured case context even if dashboard navigation changes.
-      $("record-evaluator").value = prepared ? (prepared.recording.evaluator?.name || "") : (captured.chrome_visits_test?.evaluator || captured.extraction_test?.evaluator || "");
+      $("record-evaluator").value = prepared ? (prepared.recording.evaluator?.name || "") : (captured.cases.find(c => c.case_id === caseId)?.wal_task?.evaluator || captured.chrome_visits_test?.evaluator || captured.extraction_test?.evaluator || "");
       $("record-options").value = JSON.stringify(prepared?.recording.evaluator?.options || {}, null, 2);
       $("record-destination").textContent = `${catalog.results_dir} / ${captured.experiment.experiment_id} / runs / <run ID>`;
       inputPreview(); outcomeChoice();

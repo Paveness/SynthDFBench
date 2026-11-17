@@ -1010,3 +1010,59 @@ assert.equal(h.get('submit-extraction').disabled,true);
 late.resolve(options('EXP-B','CASE-B')); await opening;
 assert.match(h.get('extraction-output').textContent,/EXP-B/);
 """, asset="extraction.js")
+
+
+def test_frontend_wal_input_requires_choice_and_reopening_restores_legacy_and_prepared_values():
+    run_frontend(r"""
+const h=harness(process.argv[1]); await tick();
+const walCase={...caseInfo('CASE-WAL'),
+ artifact_file:'EXP-WAL/CASE-WAL/artifacts/mutated/history.sqlite',
+ evidence_file:'EXP-WAL/CASE-WAL/evidence/evidence.zip',
+ wal_task:{wal_file:'EXP-WAL/CASE-WAL/artifacts/mutated/history.sqlite-wal',evaluator:'sqlite-wal-urls-csv'}};
+const walOptions={...recordOptions,evaluators:[...recordOptions.evaluators,
+ {name:'sqlite-wal-urls-csv',version:'1.0.0',options_schema:{}}]};
+h.context.state.data={experiment:{experiment_id:'EXP-WAL'},cases:[walCase]};
+h.context.state.key='EXP-WAL';
+h.setRoute(async path => path==='/api/recording-options'?walOptions:null);
+assert.equal(await h.context.window.openRecordingForm('EXP-WAL','CASE-WAL'),true);
+let input=h.get('record-input');
+assert.equal(input.value,''); assert.equal(input.required,true);
+assert.deepEqual(input.children.map(option=>[option.value,option.textContent]),[
+ ['', 'Choose the input actually used'],
+ ['artifact','Database and adjacent WAL artifact pair'],
+ ['evidence','Evidence package']]);
+assert.equal(h.get('record-input-path').textContent,'Choose what was actually used.');
+assert.equal(h.get('record-evaluator').value,'sqlite-wal-urls-csv');
+input.value='artifact'; await input.fire('change');
+assert.match(h.get('record-input-path').textContent,/Database: EXP-WAL\/CASE-WAL\/artifacts\/mutated\/history\.sqlite/);
+assert.match(h.get('record-input-path').textContent,/Adjacent WAL: EXP-WAL\/CASE-WAL\/artifacts\/mutated\/history\.sqlite-wal/);
+input.value='evidence'; await input.fire('change');
+assert.equal(h.get('record-input-path').textContent,'EXP-WAL/CASE-WAL/evidence/evidence.zip');
+h.get('record-dialog').close();
+
+// Reopening a legacy extraction case removes the WAL prompt, restores the
+// artifact default, and chooses its established evaluator.
+h.context.state.data={experiment:{experiment_id:'EXP-A'},cases:[caseInfo('CASE-A')],
+ extraction_test:{evaluator:'sqlite-extraction-csv'}};
+h.context.state.key='EXP-A';
+assert.equal(await h.context.window.openRecordingForm('EXP-A','CASE-A'),true);
+input=h.get('record-input');
+assert.equal(input.required,false); assert.equal(input.value,'artifact');
+assert.deepEqual(input.children.map(option=>[option.value,option.textContent]),[
+ ['artifact','Artifact file (for example, the SQLite database)'],['evidence','Evidence package']]);
+assert.equal(h.get('record-evaluator').value,'sqlite-extraction-csv');
+h.get('record-dialog').close();
+
+// A prepared observation keeps its recorded input and evaluator options when
+// the same form is opened again after the WAL case.
+const source=prepared();
+assert.equal(await h.context.window.openRecordingForm('EXP-A','CASE-A',source),true);
+input=h.get('record-input');
+assert.equal(input.required,false); assert.equal(input.value,'artifact');
+assert.equal(h.get('record-evaluator').value,'generic-csv');
+assert.deepEqual(JSON.parse(h.get('record-options').value),{match_fields:['record_id']});
+assert.equal(h.get('record-tool').value,'SQLite query');
+assert.equal(h.get('record-version').value,'1');
+assert.equal(h.get('record-settings').value,JSON.stringify({query:'fixed query',runtime:'actual runtime'},null,2));
+assert.equal(h.get('record-notes').value,'original supervised note');
+""", asset="recording.js")

@@ -200,6 +200,11 @@ function caseDetails(rows) {
   [["Artifact input", c.artifact_file, "artifact"], ["Evidence package", c.evidence_file, "evidence"]].forEach(([label, path, target]) => {
     body.append(add(el("div", "file-block"), el("strong", "", label), el("p", "path", path), button("Open containing folder", () => folder(target, c.case_id))));
   });
+  if (c.wal_task) {
+    body.append(el("p", "path", `Adjacent WAL: ${c.wal_task.wal_file}`),
+      el("p", "metadata", `${c.wal_task.task_id}: ${c.wal_task.retained_commits}/${c.wal_task.total_commits} committed updates retained; ${c.wal_task.expected_rows} expected URL rows. ${c.wal_task.scope}`),
+      el("p", "path", `Expected results SHA-256: ${c.wal_task.expected_sha256}`));
+  }
   body.append(el("p", "metadata", "Use the input kind recorded for your run. ZIP packages are containers, not disk images."));
   const caseKey = state.key;
   body.append(button("Record tool run", () => window.openRecordingForm(caseKey, c.case_id), "primary"));
@@ -212,7 +217,7 @@ function caseDetails(rows) {
 }
 function fact(name, value) { return add(el("div", "fact"), el("small", "", name), el("span", "", value)); }
 function taskOutcome(evaluation) {
-  const test = evaluation?.diagnostics?.extraction_test;
+  const test = evaluation?.diagnostics?.wal_task || evaluation?.diagnostics?.extraction_test;
   return test ? `${test.task_id}: ${test.outcome.toUpperCase()}` : "";
 }
 function attempt(row) {
@@ -221,7 +226,7 @@ function attempt(row) {
   block.append(el("p", "metadata", `${run.tool.name} ${run.tool.version || "· version not recorded"} · ${run.input_kind} input`));
   if (run.result_processing) block.append(el("div", "banner warning",
     "Derived CSV score — raw export required quote normalization."));
-  if (taskOutcome(row.evaluation)) block.append(el("div", row.evaluation.diagnostics.extraction_test.outcome === "pass" ? "banner" : "banner error",
+  if (taskOutcome(row.evaluation)) block.append(el("div", (row.evaluation.diagnostics.wal_task || row.evaluation.diagnostics.extraction_test).outcome === "pass" ? "banner" : "banner error",
     `${run.result_processing ? "Derived CSV values — " : ""}${taskOutcome(row.evaluation)}`));
   if (run.metrics) {
     const values = el("div", "metrics");
@@ -247,6 +252,7 @@ function attempt(row) {
   }
   if (run.attachments.length) meta.append(el("p", "", `Supporting files: ${run.attachments.map(file => file.original_name).join(", ")}`));
   if (row.evaluation) meta.append(el("p", "", `Matching policy: ${row.evaluation.matching_policy}`));
+  if (row.evaluation?.expected_results) meta.append(el("p", "path", `Expected task: ${row.evaluation.expected_results.task_id}\nSHA-256: ${row.evaluation.expected_results.sha256}`));
   if (row.evaluation?.diagnostics) meta.append(add(el("details"), el("summary", "", "Evaluation diagnostics"), el("pre", "", JSON.stringify(row.evaluation.diagnostics, null, 2))));
   meta.append(el("p", "", "Run observations are manually recorded. File validation checks saved contents; it does not prove which file was selected in an external tool."));
   detail.append(meta); block.append(detail); return block;

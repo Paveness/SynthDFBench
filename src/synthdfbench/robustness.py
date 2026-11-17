@@ -109,6 +109,8 @@ def _conditions(source: ExperimentReport, group: ReportGroup, row: ReportRow) ->
                                 "options": row.evaluation.parameters,
                                 "matching_policy": row.evaluation.matching_policy}
                                if row.evaluation else None)
+    if row.evaluation and row.evaluation.expected_results:
+        conditions["evaluator"]["expected_task"] = row.evaluation.expected_results.task_id
     if group.tool.version is None or group.tool.settings is None:
         # Two unknown versions/settings are not evidence of compatible conditions.
         conditions["unknown_metadata_scope"] = {

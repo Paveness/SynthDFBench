@@ -32,7 +32,7 @@ rejects nonzero severity to avoid silently mislabeling an experiment.
 ## Contract design
 
 The Python models are the source of truth. Core case and evaluation documents
-use version 1.0. Experiment and robustness report contracts currently emit 1.2
+use version 1.0 except the bounded WAL case manifest and evaluation, which use 1.1 and retain 1.0 readers. Experiment and robustness report contracts currently emit 1.2
 and accept their documented legacy versions. Unknown fields are rejected. The **schemas** command exports
 JSON Schema Draft 2020-12 files for team members using other languages or tools.
 Update those files alongside model changes; a test catches schema drift.
@@ -41,6 +41,7 @@ Update those files alongside model changes; a test catches schema drift.
 |---|---|
 | manifest.json | Completed run, effective recipe, plugin versions, environment, stage seeds, artifact inventory and hashes |
 | ground_truth.json | Evidence originally generated, before mutation; independent of any tool's output |
+| expected_results.json | WAL task 1.0: typed fixture baseline and transaction ledger, hashes, and independently replayed committed-prefix answers; outside submitted evidence |
 | mutation.json | Operator, parameters, severity, derived seed, before/after hashes, structural or byte-range changes |
 | evaluation report | Case ID, evaluator identity, matching policy, source hashes, confusion counts and metrics |
 

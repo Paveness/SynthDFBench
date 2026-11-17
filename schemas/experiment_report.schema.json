@@ -131,6 +131,17 @@
         "evaluator": {
           "$ref": "#/$defs/PluginIdentity"
         },
+        "expected_results": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectedResultsReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "ground_truth_sha256": {
           "pattern": "^[0-9a-f]{64}$",
           "title": "Ground Truth Sha256",
@@ -160,8 +171,11 @@
           "type": "string"
         },
         "schema_version": {
-          "const": "1.0",
           "default": "1.0",
+          "enum": [
+            "1.0",
+            "1.1"
+          ],
           "title": "Schema Version",
           "type": "string"
         }
@@ -178,6 +192,27 @@
         "metrics"
       ],
       "title": "EvaluationReport",
+      "type": "object"
+    },
+    "ExpectedResultsReference": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "task_id": {
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "sha256"
+      ],
+      "title": "ExpectedResultsReference",
       "type": "object"
     },
     "ExperimentCase": {

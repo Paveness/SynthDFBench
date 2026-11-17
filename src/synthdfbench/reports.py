@@ -39,7 +39,8 @@ def _group_key(run: ToolRun) -> str:
 
 def _scoring_key(evaluation: EvaluationReport) -> str:
     return _canonical({"evaluator": evaluation.evaluator.model_dump(),
-                       "parameters": evaluation.parameters, "matching_policy": evaluation.matching_policy})
+                       "parameters": evaluation.parameters, "matching_policy": evaluation.matching_policy,
+                       "expected_task": evaluation.expected_results.task_id if evaluation.expected_results else None})
 
 
 def collect_experiment_report(
@@ -231,6 +232,11 @@ def render_markdown(report: ExperimentReport) -> str:
             task = (row.evaluation.diagnostics or {}).get("extraction_test")
             if task:
                 lines += [f"Extraction task: {_cell(task['task_id'])}. Result: {_cell(task['outcome'].upper())}.", ""]
+            if row.evaluation.expected_results:
+                ref = row.evaluation.expected_results
+                task = (row.evaluation.diagnostics or {}).get("wal_task", {})
+                lines += [f"WAL task: {_cell(ref.task_id)}. Result: {_cell(str(task.get('outcome', 'unknown')).upper())}.", "",
+                          f"Expected results SHA-256: {ref.sha256}.", ""]
             lines += [f"Evaluator: {_cell(row.evaluation.evaluator.name)} {_cell(row.evaluation.evaluator.version)}. "
                       f"Parameters: {_cell(_canonical(row.evaluation.parameters))}.", "",
                       f"Matching policy: {_cell(row.evaluation.matching_policy)}", ""]

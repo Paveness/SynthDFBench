@@ -15,6 +15,7 @@ from pydantic import (
     Field,
     JsonValue,
     model_validator,
+    model_serializer,
 )
 
 
@@ -159,7 +160,7 @@ class PipelinePlugins(Contract):
 
 
 class Manifest(Contract):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.0"
     case_id: CaseID
     status: Literal["complete"] = "complete"
     created_at: AwareDatetime
@@ -179,6 +180,8 @@ class Manifest(Contract):
             self.clean.files + self.mutated.files + self.evidence.files
             + ["ground_truth.json", "mutation.json"]
         )
+        if self.schema_version == "1.1":
+            expected.append("expected_results.json")
         paths = [entry.path for entry in self.files]
         if len(expected) != len(set(expected)):
             raise ValueError("stage output paths must not overlap")
@@ -227,8 +230,13 @@ class Metrics(Contract):
         return self
 
 
+class ExpectedResultsReference(Contract):
+    task_id: str = Field(min_length=1)
+    sha256: Sha256
+
+
 class EvaluationReport(Contract):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.0"
     case_id: CaseID
     created_at: AwareDatetime
     evaluator: PluginIdentity
@@ -239,3 +247,17 @@ class EvaluationReport(Contract):
     matching_policy: str
     metrics: Metrics
     diagnostics: dict[str, JsonValue] | None = None
+    expected_results: ExpectedResultsReference | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_legacy(self, handler):
+        data = handler(self)
+        if self.expected_results is None:
+            data.pop("expected_results", None)
+        return data
+
+    @model_validator(mode="after")
+    def expected_reference_version(self) -> Self:
+        if (self.schema_version == "1.1") != (self.expected_results is not None):
+            raise ValueError("evaluation 1.1 requires an expected-results reference; 1.0 forbids one")
+        return self

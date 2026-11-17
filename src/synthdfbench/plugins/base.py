@@ -5,7 +5,10 @@ import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..wal_models import WalFixtureMetadata
 
 from pydantic import BaseModel, JsonValue
 
@@ -30,6 +33,7 @@ class PluginContext:
 class GenerationResult:
     artifacts: ArtifactSet
     ground_truth: GroundTruth
+    fixture_metadata: WalFixtureMetadata | None = None
 
 
 @dataclass(frozen=True)

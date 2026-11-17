@@ -164,7 +164,9 @@ class ExtractionJobs:
         reason = None
         if (method is None or manifest.plugins.generator.name != generator
                 or truth.get("artifact_type") != "sqlite" or manifest.mutated.format != "sqlite"):
-            reason = "SQLite extraction supports saved sqlite-chrome-history/chrome-history or sqlite-chrome-visits/chrome-visits-v1 SQLite cases."
+            reason = ("The built-in standalone extractor does not support database/WAL pairs; use an external tool and preserve both files."
+                      if manifest.mutated.format == "sqlite-wal" else
+                      "SQLite extraction supports saved sqlite-chrome-history/chrome-history or sqlite-chrome-visits/chrome-visits-v1 SQLite cases.")
         elif manifest.mutated.files != [manifest.mutated.primary]:
             reason = "This method requires a standalone, single-file mutated SQLite bundle."
         if require_eligible and reason:
