@@ -53,6 +53,12 @@ answers are kept outside the evidence ZIP and are not supplied to Autopsy.
 - Rows: **12**
 - Expected result: **TP 12; FP 0; FN 0; precision 1; recall 1; F1 1; PASS**
 
+The paths below use that example ID. If you choose another ID or leave it
+blank for an automatic one, carry the saved ID through the entire examination.
+Use its control from **Cases & results**. For an experiment named
+`EXP-<suffix>` the control is `CASE-<suffix>-CONTROL`, and its exports go under
+`results/<experiment-id>/autopsy/csv/`.
+
 | Record ID | Feature being checked | Important value |
 |---|---|---|
 | 0001 | Ordinary row, leading-zero text ID | ID must stay 0001 |
@@ -85,17 +91,26 @@ dashboard. Do not generate over it.
 For another instance:
 1. Choose **Create experiment**.
 2. Experiment type: **SQLite active-row extraction · 12 known rows**.
-3. Use a fresh ID, for example **EXP-SQLITE-EXTRACT-002**, or leave the ID blank.
+3. Use **EXP-SQLITE-EXTRACT-001** if it is available. To repeat the test, enter a
+   fresh ID or leave it blank and use the ID shown after generation.
 4. Choose **Generate experiment**. The seed, recipe and damage controls are
    disabled/hidden because this preset has fixed data and no corruption.
 5. Open the completed experiment. Confirm one unchanged case, 12 expected records,
    and successful input validation. A score is not present yet.
 
-CLI equivalent from the repository root, with the virtual environment activated:
+The CLI can generate the same experiment. Use PowerShell from the repository
+root. Set `$experimentId` to the ID you are using and skip the generation
+command if the experiment already exists.
 
-```cmd
-python -m synthdfbench experiment --config examples/sqlite-extraction.toml --clean-only --experiment-id EXP-SQLITE-EXTRACT-001
-python -m synthdfbench validate-experiment experiments\EXP-SQLITE-EXTRACT-001
+```powershell
+$experimentId = 'EXP-SQLITE-EXTRACT-001'
+$experiment = "experiments\$experimentId"
+$caseId = "CASE-$($experimentId.Substring(4))-CONTROL"
+$exportDir = "results\$experimentId\autopsy\csv"
+.\.venv\Scripts\python.exe -m synthdfbench experiment --config examples/sqlite-extraction.toml --clean-only --experiment-id $experimentId
+.\.venv\Scripts\python.exe -m synthdfbench validate-experiment $experiment
+New-Item -ItemType Directory -Force -Path $exportDir | Out-Null
+Resolve-Path -LiteralPath "$experiment\cases\$caseId\artifacts\mutated\extraction.sqlite"
 ```
 
 Input validation verifies our files. It does not prove that Autopsy can export
@@ -105,10 +120,11 @@ them; that is the external test below.
 
 **Purpose:** keep this observation separate from earlier BITFLIP results.
 
-1. Open Autopsy. Record the version shown by your installation (previously 4.23.1).
-2. Create a new case named **SDFB-SQLITE-EXTRACT-001**.
-3. Store Autopsy's working case in a separate folder such as
-   `autopsy-work/SQLITE-EXTRACT-001`, outside generated evidence folders.
+1. Open Autopsy and record the version shown by your installation.
+2. Create a new Autopsy case named for the control you will examine, for example
+   **SDFB-EXP-SQLITE-EXTRACT-001-CONTROL**.
+3. Store Autopsy's working case in a separate folder outside the generated
+   evidence and results.
 4. Add a data source of type **Logical Files**.
 5. Add only this database from the SynthDFBench project:
 
@@ -116,7 +132,8 @@ them; that is the external test below.
 experiments/EXP-SQLITE-EXTRACT-001/cases/CASE-SQLITE-EXTRACT-001-CONTROL/artifacts/mutated/extraction.sqlite
 ```
 
-Use the dashboard's case inspector to locate the artifact. Do not add the whole
+Use **Artifact input** → **Open containing folder** in the selected control to
+locate its exact file, including when using a fresh or automatic ID. Do not add the whole
 SynthDFBench folder, its answer key, or a previous experiment. The ZIP is a
 transport bundle, not a disk image; this procedure submits the database file.
 
@@ -143,14 +160,16 @@ Chrome/web-history ingest result, because the table has a custom schema.
 4. Check that all 12 records are accessible and note any rendering problems.
 5. Use the SQLite viewer's **Export CSV** action to export the complete table.
    Do not use an upper file-list or web-history results export.
-6. Save the unedited export as:
+6. Save the unedited export in the selected experiment's export folder. Use
+   this path for the example:
 
 ```text
 results/EXP-SQLITE-EXTRACT-001/autopsy/csv/CONTROL.csv
 ```
 
-Create the folder if needed. For the prepared first experiment it is created for
-you. Autopsy may append .csv automatically; check the final filename.
+Create the folder if needed. In PowerShell use `$exportDir` from step 1 to
+locate it for any chosen ID. Use a fresh filename for a repeat. Autopsy may
+append `.csv` automatically.
 
 The header should contain all five declared column names. A text editor can
 inspect the export. Avoid opening and saving it through Excel: that can change
@@ -171,15 +190,15 @@ In SynthDFBench select the experiment and case, then **Record tool run**:
 
 | Field | Enter |
 |---|---|
-| Case | CASE-SQLITE-EXTRACT-001-CONTROL |
-| Input | Artifact |
+| Case | The same control you examined, e.g. CASE-SQLITE-EXTRACT-001-CONTROL |
+| Input used | Artifact file |
 | Tool name | Autopsy |
 | Tool version | Actual installed version, e.g. 4.23.1 |
 | Enabled ingest modules | File Type Identification |
-| Outcome | Success if the viewer/export action completed; partial or failed if appropriate |
-| Performed at | Actual test time, or blank if unknown |
-| Export | The raw CONTROL.csv that Autopsy just produced |
-| Evaluator | sqlite-extraction-csv (preselected) |
+| Observed outcome | Completed if export finished, Partial if limited, Failed if there is no usable export |
+| When the tool was run | Actual test time, or blank if unknown |
+| Exported results file | The original CSV that Autopsy produced for this control |
+| Evaluate this export | sqlite-extraction-csv (preselected) |
 | Evaluator options | {} |
 | Notes | SQLite identification, table availability, observed row count, displayed text, export behavior and errors |
 
@@ -256,10 +275,13 @@ deleted-data recovery.
 
 **Purpose:** preserve an auditable result suitable for the project write-up.
 
-Choose **Generate report**, select Autopsy (or all recorded tools) and save a new
+Open **Saved reports** → **Generate report** for that same experiment. Keep its
+control selected, choose Autopsy (or all recorded tools) and save a new
 snapshot. The dashboard shows the task outcome with the scores. Markdown and JSON
 retain the test details; CSV contains the standard metric rows. F1 change from
 control is blank because this is a clean extraction test, not a damage comparison.
+Use **Read report** to reopen and verify the snapshot. Its files are under
+`results/<experiment-id>/reports/<report-id>/`.
 
 Keep:
 - Generated experiment and case metadata, hashes and ground truth.

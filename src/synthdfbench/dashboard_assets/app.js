@@ -197,7 +197,8 @@ function caseDetails(rows) {
   const body = el("div", "panel-body");
   body.append(el("div", "details-id", c.case_id), add(el("div", "facts"),
     fact("Role", readable(c.role)), fact("Severity", c.severity), fact("Ground-truth records", c.record_count), fact("Artifact format", c.artifact_format)));
-  [["Artifact input", c.artifact_file, "artifact"], ["Evidence package", c.evidence_file, "evidence"]].forEach(([label, path, target]) => {
+  if (c.artifact_format === "sqlite-wal") body.append(el("p", "banner", "This input is a database/WAL pair. Keep both files together when testing a tool; expected results include the committed WAL changes."));
+  [["Artifact input", (c.artifact_files || [c.artifact_file]).join("\n"), "artifact"], ["Evidence package", c.evidence_file, "evidence"]].forEach(([label, path, target]) => {
     body.append(add(el("div", "file-block"), el("strong", "", label), el("p", "path", path), button("Open containing folder", () => folder(target, c.case_id))));
   });
   if (c.wal_task) {

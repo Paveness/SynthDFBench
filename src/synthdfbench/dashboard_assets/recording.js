@@ -33,8 +33,10 @@
   function inputPreview() {
     const c = context?.cases.find(item => item.case_id === $("record-case").value);
     const kind = $("record-input").value;
+    const files = c?.artifact_files || (c?.wal_task ? [c.artifact_file, c.wal_task.wal_file] : [c?.artifact_file]);
+    const walFile = c?.wal_task?.wal_file || c?.artifact_files?.find(path => path.endsWith("-wal"));
     $("record-input-path").textContent = !c || !kind ? "Choose what was actually used." : kind === "artifact"
-      ? (c.wal_task ? `Database: ${c.artifact_file}\nAdjacent WAL: ${c.wal_task.wal_file}` : c.artifact_file) : c.evidence_file;
+      ? (walFile ? `Database: ${c.artifact_file}\nAdjacent WAL: ${walFile}` : files.join("\n")) : c.evidence_file;
   }
   function evaluationChoice() {
     const name = $("record-evaluator").value;
@@ -223,7 +225,7 @@
     prepared = observation ? JSON.parse(JSON.stringify(observation)) : null;
     $("record-prepared-files").hidden = !prepared;
     for (const id of ["record-export-picker", "record-normalization-field", "record-attachment-picker"]) $(id).hidden = !!prepared;
-    if (captured.chrome_visits_test || captured.cases.find(c => c.case_id === caseId)?.wal_task) $("record-normalization-field").hidden = true;
+    if (captured.chrome_visits_test || captured.cases.find(c => c.case_id === caseId)?.wal_task || captured.cases.find(c => c.case_id === caseId)?.artifact_format === "sqlite-wal") $("record-normalization-field").hidden = true;
     $("record-introduction").textContent = prepared
       ? "Review the verified SQLite extraction observation and original files. Save tool run explicitly records this supervised observation; evaluation is optional."
       : "Save what happened when you tested a case in Autopsy or another tool. Your export is preserved as a copy and can be evaluated against that case’s ground truth.";
@@ -233,19 +235,20 @@
       option.value = c.case_id; return option;
     }));
     $("record-case").value = caseId;
-    const wal = captured.cases.find(c => c.case_id === caseId)?.wal_task;
+    const selectedCase = captured.cases.find(c => c.case_id === caseId);
+    const pair = Boolean(selectedCase?.wal_task) || selectedCase?.artifact_format === "sqlite-wal";
     const input = $("record-input");
-    const artifact = el("option", "", wal ? "Database and adjacent WAL artifact pair" : "Artifact file (for example, the SQLite database)");
+    const artifact = el("option", "", pair ? "Database and adjacent WAL artifact pair" : "Artifact file (for example, the SQLite database)");
     artifact.value = "artifact";
     const evidence = el("option", "", "Evidence package"); evidence.value = "evidence";
     const inputOptions = [artifact, evidence];
-    if (wal && !prepared) {
+    if (pair && !prepared) {
       const prompt = el("option", "", "Choose the input actually used"); prompt.value = "";
       inputOptions.unshift(prompt);
     }
     input.replaceChildren(...inputOptions);
-    input.required = Boolean(wal && !prepared);
-    input.value = wal && !prepared ? "" : "artifact";
+    input.required = Boolean(pair && !prepared);
+    input.value = pair && !prepared ? "" : "artifact";
     $("record-progress").textContent = "Review your observation, then save the attempt.";
     $("record-time-help").textContent = `Time is entered in your browser’s timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}) and saved with a timezone. Leave blank if not recorded.`;
     if (prepared) {

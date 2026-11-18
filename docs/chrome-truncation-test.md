@@ -16,24 +16,19 @@ result, elapsed time, export or score from either case.
 **Purpose:** start both tool attempts with the same original evidence and known
 answers, changing only the requested physical truncation.
 
-Run commands from the repository root with its virtual environment activated:
-
-~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench
-~~~
+Run commands from the checkout folder containing `pyproject.toml`.
 
 If the experiment has already been prepared, keep it and skip generation. To
 create it for the first time, use the existing CLI:
 
 ~~~cmd
-python -m synthdfbench experiment --config examples/chrome-truncation.toml --severities 0.1 --experiment-id EXP-CHROME-TRUNCATE-001
-python -m synthdfbench validate-experiment experiments/EXP-CHROME-TRUNCATE-001
+.venv\Scripts\python.exe -m synthdfbench experiment --config examples/chrome-truncation.toml --severities 0.1 --experiment-id EXP-CHROME-TRUNCATE-001
+.venv\Scripts\python.exe -m synthdfbench validate-experiment experiments/EXP-CHROME-TRUNCATE-001
 ~~~
 
-If the environment is not activated, replace **python** with
-**.venv\Scripts\python.exe**. Generation requires the optional member3 dependency
-described in the README. Existing IDs are protected from replacement. For a new
-repeat, choose a fresh experiment ID and update every case/results path below.
+Generation requires the optional member3 dependency from the
+[project setup](user-manual.md#install-on-windows). For a repeat, choose a fresh
+experiment ID and use its case and results paths below.
 
 The recipe uses root seed **12345**, **sqlite-chrome-history**, **records=100**,
 **member3-database-truncation** and **zip-bundle**. The experiment command uses
@@ -50,18 +45,18 @@ The control's mutated file is an exact copy of its clean file, with no changes.
 Each case retains **ground_truth.json**, **mutation.json**, **manifest.json**,
 checksums, its clean/mutated artifacts and **evidence/evidence.zip**.
 
-The prepared destination for this exercise is:
+Create the export folder before testing. Use your generated ID in this
+PowerShell command:
 
-~~~text
-results/EXP-CHROME-TRUNCATE-001/reference/preparation-summary.json
-results/EXP-CHROME-TRUNCATE-001/autopsy/csv/              (empty before testing)
+~~~powershell
+$experimentId = 'EXP-CHROME-TRUNCATE-001'
+New-Item -ItemType Directory -Force -Path "results\$experimentId\autopsy\csv" | Out-Null
 ~~~
 
-The preparation summary describes the inputs and verified mutation; it is
-reference material, not a tool observation. Preparation creates no CONTROL.csv,
-M001.csv, tool-run record, evaluation or report. Those CSV names below are future
-destinations for genuine exports. Keep all reference material outside Autopsy's
-submitted data source.
+The original preparation retained a `reference/preparation-summary.json` beneath
+that experiment's results folder. A fresh generation records the mutation in
+`mutation.json`. Keep reference material outside Autopsy's data source and
+save CSVs only when Autopsy produces them.
 
 ## 2. Understand and verify the damage
 
@@ -262,8 +257,8 @@ compared fields, change timestamps or enable quote repair to force a score.
 For optional CLI evaluation of a real export, use the same mapping:
 
 ~~~cmd
-python -m synthdfbench evaluate experiments/EXP-CHROME-TRUNCATE-001/cases/CASE-CHROME-TRUNCATE-001-CONTROL --results results/EXP-CHROME-TRUNCATE-001/autopsy/csv/CONTROL.csv --evaluator generic-csv --evaluator-options examples/chrome-extraction-options.json
-python -m synthdfbench evaluate experiments/EXP-CHROME-TRUNCATE-001/cases/CASE-CHROME-TRUNCATE-001-M001 --results results/EXP-CHROME-TRUNCATE-001/autopsy/csv/M001.csv --evaluator generic-csv --evaluator-options examples/chrome-extraction-options.json
+.venv\Scripts\python.exe -m synthdfbench evaluate experiments/EXP-CHROME-TRUNCATE-001/cases/CASE-CHROME-TRUNCATE-001-CONTROL --results results/EXP-CHROME-TRUNCATE-001/autopsy/csv/CONTROL.csv --evaluator generic-csv --evaluator-options examples/chrome-extraction-options.json
+.venv\Scripts\python.exe -m synthdfbench evaluate experiments/EXP-CHROME-TRUNCATE-001/cases/CASE-CHROME-TRUNCATE-001-M001 --results results/EXP-CHROME-TRUNCATE-001/autopsy/csv/M001.csv --evaluator generic-csv --evaluator-options examples/chrome-extraction-options.json
 ~~~
 
 Run a command only after the corresponding genuine export exists. These commands

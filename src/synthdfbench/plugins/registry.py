@@ -62,6 +62,10 @@ def default_registry() -> Registry:
     from .chrome_downloads import SQLiteChromeDownloadsGenerator
     from .android_sms import SQLiteAndroidSMSGenerator
     from .sqlite_wal import SQLiteChromeWALGenerator, SQLiteWALTailTruncationMutator, SQLiteWALURLsCSVEvaluator
+    from .member3_wal import (
+        SQLiteChromeWALDamageGenerator, Member3WALTailTruncationMutator,
+        Member3WALPartialFrameMutator, Member3WALPayloadOverwriteMutator,
+    )
 
     registry = Registry()
     registry.register("generator", SQLiteChromeWALGenerator())
@@ -71,6 +75,7 @@ def default_registry() -> Registry:
     registry.register("generator", SQLiteExtractionGenerator())
     registry.register("generator", SQLiteChromeHistoryGenerator())
     registry.register("generator", SQLiteChromeVisitsGenerator())
+    registry.register("generator", SQLiteChromeWALDamageGenerator())
     registry.register("generator", SQLiteChromeDownloadsGenerator())
     registry.register("generator", SQLiteAndroidSMSGenerator())
     registry.register("mutator", NoOpMutator())
@@ -78,6 +83,9 @@ def default_registry() -> Registry:
     registry.register("mutator", SQLiteDemoTitleBitFlipMutator())
     registry.register("mutator", Member3DatabaseTruncationMutator())
     registry.register("mutator", Member3PartialPageOverwriteMutator())
+    registry.register("mutator", Member3WALTailTruncationMutator())
+    registry.register("mutator", Member3WALPartialFrameMutator())
+    registry.register("mutator", Member3WALPayloadOverwriteMutator())
     registry.register("image_builder", ZipBundleBuilder())
     registry.register("image_builder", Fat16ImageBuilder())
     registry.register("evaluator", DemoCSVEvaluator())

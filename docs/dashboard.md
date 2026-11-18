@@ -23,10 +23,11 @@ remains manual. All three GUI forms use the same framework services as the CLI.
 
 ## 1. Start it
 
-In Command Prompt, from your project folder with your virtual environment active:
+From the checkout folder containing `pyproject.toml`, start the dashboard with
+the environment selected in the [user manual](user-manual.md#install-on-windows).
 
 ~~~cmd
-python -m synthdfbench dashboard
+.venv\Scripts\python.exe -m synthdfbench dashboard
 ~~~
 
 **Purpose:** start a small local Python server and open its interface in your
@@ -34,14 +35,12 @@ browser. Keep the terminal running. Press Ctrl+C in that terminal when finished.
 Closing a browser tab alone does not stop the server or cancel generation.
 A normal server shutdown waits for active generation, recording and reporting to finish.
 
-If your environment is not activated, use `.venv\Scripts\python.exe` instead
-of `python`. An existing editable installation picks up the new source files.
-For a fresh clone, follow the installation instructions in the README first.
+To launch from another directory, set `$project` to your checkout's actual path
+in this PowerShell example.
 
-If you are launching from another directory:
-
-~~~cmd
-python -m synthdfbench dashboard --project-dir "D:\SIT\Year 3\ICT3215 (DFIR)\Assignment\SynthDFBench-starter\synthdfbench"
+~~~powershell
+$project = 'C:\path\to\SynthDFBench'
+& "$project\.venv\Scripts\python.exe" -m synthdfbench dashboard --project-dir $project
 ~~~
 
 The default port is chosen automatically. `--port 8765` requests a fixed port;
@@ -49,10 +48,12 @@ The default port is chosen automatically. `--port 8765` requests a fixed port;
 printed address, including the part after `#`, when opening a new browser session.
 The address is local to this computer; teammates run their own local copy.
 
-## 2. Choose EXP-BITFLIP-001
+## 2. Create or choose an experiment
 
-Select it in the left sidebar. You should see the seed, generator and mutator,
-followed by the control and corrupted cases.
+A fresh checkout starts with an empty sidebar. Choose **Create experiment**
+and follow the [12-row extraction walkthrough](sqlite-extraction-test.md) for a
+first test, or open an existing experiment in the sidebar. The overview shows
+its recipe and cases.
 
 **Purpose:** select the complete experiment instead of opening unrelated JSON
 files individually. Changing experiments changes the case list and results.
@@ -63,12 +64,12 @@ The default layout is:
 ~~~text
 project/
   experiments/
-    EXP-BITFLIP-001/
+    <experiment-id>/
       experiment.json
       experiment.sha256
       cases/...
   results/
-    EXP-BITFLIP-001/
+    <experiment-id>/
       runs/RUN-.../run.json
       reports/REPORT-.../report.json
 ~~~
@@ -118,7 +119,8 @@ Tool conditions separate tool version, settings and artifact/package input.
 Multiple attempts are all retained; the dashboard does not select the best
 attempt or average different conditions.
 
-The existing recorded bitflip experiment should show:
+An earlier 200-record bitflip experiment had the following recorded scores.
+Newly generated cases have scores only after you evaluate an export.
 
 | Case | Severity | TP | FP | FN | F1 |
 |---|---:|---:|---:|---:|---:|
@@ -127,8 +129,7 @@ The existing recorded bitflip experiment should show:
 | M002 | 0.2 | 160 | 40 | 40 | 0.80 |
 | M003 | 0.4 | 120 | 80 | 80 | 0.60 |
 
-These are observations from your existing demo exercise, not universal expected
-results. All rows remain readable in this mutation. A changed title gives one
+All rows remain readable in this mutation. A changed title gives one
 false positive and one false negative under the exact-record matching policy.
 The F1 decline does not mean Autopsy failed to export those rows.
 

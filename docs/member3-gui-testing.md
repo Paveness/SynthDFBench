@@ -1,9 +1,14 @@
 # Test Member 3's work in the GUI
 
-This exercise checks the two Member 3 operators currently connected to the
-framework: **member3-database-truncation** and
-**member3-partial-page-overwrite**. Use the standard **.venv** for both.
-The three WAL operators remain contributed modules and are not GUI choices yet.
+This exercise covers Member 3's standalone database operators
+**member3-database-truncation** and **member3-partial-page-overwrite**. Use the
+standard **.venv** for both. For the registered database/WAL generator,
+complete-transaction truncation and `sqlite-wal-urls-csv` evaluator, follow the
+[WAL walkthrough](sqlite-wal.md).
+For all three WAL damage operators, both checksum policies and mixed fixtures,
+choose **Member 3 WAL mutation fixtures** (`sqlite-chrome-wal-damage`) and follow
+the [Member 3 WAL guide](wal-integration.md). That audit keeps the original full
+truth; the existing scored WAL exercise uses its declared retained-prefix target.
 
 Member 3's job is to make documented physical damage, preserve the original and
 log what changed. The Python extractor then supplies a separate observation of

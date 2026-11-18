@@ -116,9 +116,9 @@ capacity/name errors. These are software checks; an independent filesystem
 reader must also verify the generated candidate image.
 
 The source branch recorded earlier pyfatfs/Sleuth Kit checks, including a WAL
-fixture. Those historical observations are not verification of this checkout,
-and no WAL framework plugin is added by this integration. Keep fresh tool logs,
-versions, hashes and extracted-byte comparisons for the actual candidate used.
+fixture. Keep fresh tool logs, versions, hashes and extracted-byte comparisons
+for the image you use. For the current paired database/WAL workflow, including
+complete-transaction truncation and scoring, see the [WAL walkthrough](sqlite-wal.md).
 
 To repeat this check with your own installed Sleuth Kit and a new output folder:
 
