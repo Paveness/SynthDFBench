@@ -1,0 +1,34 @@
+{
+  "column_map": {
+    "record_id": "id",
+    "guid": "guid",
+    "target_path": "target_path",
+    "current_path": "current_path",
+    "start_time": "start_time",
+    "end_time": "end_time",
+    "received_bytes": "received_bytes",
+    "total_bytes": "total_bytes",
+    "state": "state",
+    "danger_type": "danger_type",
+    "interrupt_reason": "interrupt_reason",
+    "opened": "opened",
+    "referrer": "referrer",
+    "tab_url": "tab_url",
+    "mime_type": "mime_type"
+  },
+  "match_fields": ["record_id"],
+  "compare_fields": [
+    "guid", "target_path", "current_path", "start_time", "end_time",
+    "received_bytes", "total_bytes", "state", "danger_type", "interrupt_reason",
+    "opened", "referrer", "tab_url", "mime_type"
+  ],
+  "timestamp_fields": {
+    "start_time": {"truth_format": "iso8601", "result_format": "chrome_us", "naive_timezone": "UTC"},
+    "end_time": {"truth_format": "iso8601", "result_format": "chrome_us", "naive_timezone": "UTC"}
+  },
+  "field_types": {
+    "received_bytes": "integer", "total_bytes": "integer", "state": "integer",
+    "danger_type": "integer", "interrupt_reason": "integer", "opened": "integer"
+  },
+  "duplicate_policy": "count-fp"
+}

@@ -1,0 +1,18 @@
+{
+  "column_map": {
+    "record_id": "_id",
+    "thread_id": "thread_id",
+    "address": "address",
+    "date": "date",
+    "type": "type",
+    "read": "read",
+    "body": "body"
+  },
+  "match_fields": ["record_id"],
+  "compare_fields": ["thread_id", "address", "date", "type", "read", "body"],
+  "timestamp_fields": {
+    "date": {"truth_format": "iso8601", "result_format": "unix_ms", "naive_timezone": "UTC"}
+  },
+  "field_types": {"thread_id": "integer", "type": "integer", "read": "integer"},
+  "duplicate_policy": "count-fp"
+}
