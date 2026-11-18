@@ -2,7 +2,8 @@
 (() => {
   const dialog = $("report-dialog"), form = $("report-form");
   let context = null, busy = false, watched = null, pending = null, uncertain = false, timer = null;
-  let loading = false, opening = 0, eligible = false;
+  const openDialog = window.dashboardDialogs?.open ?? (target => target.showModal());
+  let loading = false, opening = 0, eligible = false, submittedView = null;
   const caseChoices = new Map();
   const completed = new Set();
 
@@ -60,13 +61,17 @@
     clearTimeout(timer);
     timer = setTimeout(poll, ms);
   }
-  async function readResult(job) {
+  async function readResult(job, trigger) {
+    const view = window.dashboardDialogs?.revision;
     try {
-      await selectExperiment(job.key);
-      if (state.key !== job.key || !state.data) return;
+      const verification = selectExperiment(job.key);
+      const navigation = state.revision;
+      await verification;
+      if (navigation !== state.revision || view !== window.dashboardDialogs?.revision ||
+          document.querySelector?.("dialog[open]") || state.key !== job.key || !state.data) return;
       const item = state.data.saved_reports.find(report => report.key === job.report_id);
       if (!item) throw new Error("The report was saved, but is not in the refreshed list. Refresh & verify to check its folder.");
-      await openReport(item, job.key);
+      await openReport(item, job.key, trigger?.isConnected ? trigger : $("generate-report-button"));
     } catch (failure) { notice(failure.message, true); }
   }
   async function openResultFolder(job) {
@@ -76,7 +81,7 @@
     } catch (failure) { notice(failure.message, true); }
   }
   async function showJob(job) {
-    if (!job) return;
+    if (!job || completed.has(job.request_id)) return;
     const banner = $("reporting-status");
     banner.hidden = false;
     banner.className = `banner creation-job ${job.status === "failed" ? "error" : ""}`;
@@ -87,9 +92,8 @@
       if (watched === job.request_id) { setBusy(true); schedule(); }
     }
     if (job.status === "succeeded") {
-      banner.append(button("Read report", () => readResult(job)), button("Open reports folder", () => openResultFolder(job)));
+      banner.append(button("Read report", event => readResult(job, event.currentTarget)), button("Open reports folder", () => openResultFolder(job)));
     }
-    const firstCompletion = job.status !== "running" && !completed.has(job.request_id);
     if (job.status !== "running") completed.add(job.request_id);
     if (job.request_id === watched) {
       uncertain = false;
@@ -99,12 +103,13 @@
         setBusy(false);
         pending = null;
         if (job.status === "failed") error(job.message);
-        else if (firstCompletion) {
+        else {
           error();
-          const openWhenReady = dialog.open;
-          dialog.close();
-          if (openWhenReady) await readResult(job);
-          else if (state.key === job.key) await selectExperiment(job.key);
+          if (dialog.open && submittedView?.opening === opening && submittedView.navigation === state.revision &&
+              submittedView.dialog === window.dashboardDialogs?.revision && state.key === job.key) {
+            dialog.close();
+            await readResult(job);
+          }
         }
       }
     }
@@ -147,9 +152,9 @@
       }
     }
   }
-  window.openReportForm = async key => {
+  window.openReportForm = async (key, trigger) => {
     if (busy || uncertain) {
-      if (context && !dialog.open) dialog.showModal();
+      if (context && !dialog.open) { ++opening; openDialog(dialog, trigger); }
       else if (!context) notice("A report is being generated. Follow its status banner.");
       await poll();
       return;
@@ -167,7 +172,7 @@
     $("report-progress").textContent = "Loading report choices…";
     $("report-tool").replaceChildren(el("option", "", "All recorded tools"));
     $("report-tool").firstChild.value = "";
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog, trigger);
     updateControls();
     try {
       const choices = await api(`/api/report-options?key=${encodeURIComponent(key)}`);
@@ -194,6 +199,7 @@
     if (uncertain && pending) { error(); await send(pending); return; }
     if (busy || loading || !context || context.blocked_reason || !eligible || !form.reportValidity()) return;
     error();
+    submittedView = {opening, navigation: state.revision, dialog: window.dashboardDialogs?.revision};
     await send({request_id: crypto.randomUUID(), experiment_key: context.key,
       report_id: $("new-report-id").value.trim() || null, tool: $("report-tool").value || null,
       case_ids: selectedCaseIds()});
@@ -209,6 +215,7 @@
   }
   $("close-report").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     ++opening; loading = false;
     if (!busy && !uncertain) { context = null; caseChoices.clear(); }
     updateControls();

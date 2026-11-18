@@ -24,6 +24,9 @@ The form has three sections: name and reproducibility, evidence recipe, and
 corruption levels. Its preview explains how many cases will be generated and where
 they will be saved.
 
+Use **Close**, press Esc, or click or tap the shaded area outside **Create
+experiment** to dismiss it. Your draft stays available when you reopen the form.
+
 **Purpose:** review one complete experiment recipe before writing any evidence.
 Closing the form before submitting does not generate anything.
 
@@ -109,8 +112,9 @@ The form disables repeat submission while generation runs. A status message show
 that the cases are being generated and verified; it does not invent a progress
 percentage. One experiment can be generated at a time per dashboard server.
 
-You may close the form and continue inspecting other experiments. The status
-banner stays on the dashboard. Reloading the page reconnects to the current job.
+You may dismiss the form and continue inspecting other experiments while
+generation runs. The status banner stays on the dashboard. Reloading the page
+reconnects to the current job.
 Keep the Python server running. Normal Ctrl+C shutdown waits for its active job;
 force-killing the process may leave an unfinished reservation/staging directory.
 

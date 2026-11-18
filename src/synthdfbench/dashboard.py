@@ -23,6 +23,7 @@ from .dashboard_robustness import RobustnessConflict, RobustnessJobs
 from .errors import SynthDFBenchError
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/run-meaning.js": ("run-meaning.js", "text/javascript; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/creation.js": ("creation.js", "text/javascript; charset=utf-8"),
           "/recording.js": ("recording.js", "text/javascript; charset=utf-8"),

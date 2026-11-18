@@ -3,6 +3,7 @@
 (() => {
   let catalog = null, latest = null, timer = null, pending = false;
   let submission = null, fingerprint = null, shownJob = null, watchedRequest = null, formRevision = 0;
+  let submittedView = null;
   const optionReaders = {}, selectors = {};
   const form = $("creation-form"), dialog = $("create-dialog");
   const extraction = () => $("new-test-kind").value === "extraction";
@@ -120,7 +121,8 @@
       select.addEventListener("change", () => { update(); preview(); });
     });
   }
-  async function openForm() {
+  async function openForm(event) {
+    const trigger = event?.currentTarget || $("create-button");
     const revision = ++formRevision;
     error(""); $("create-button").disabled = true;
     try {
@@ -132,10 +134,13 @@
         $("new-severities").value = catalog.defaults.severities.join(", ");
         renderRecipes(); dialog.dataset.ready = "true";
       }
-      preview(); watchedRequest = latest?.status === "running" ? latest.request_id : null;
-      busy(latest?.status === "running");
-      $("create-progress").textContent = latest?.status === "running" ? latest.message : "Review your recipe, then generate the cases.";
-      dialog.showModal();
+      preview();
+      const active = latest?.status === "running" ? latest : null;
+      if (active || !pending) watchedRequest = active?.request_id ?? null;
+      busy(pending || Boolean(active));
+      $("create-progress").textContent = active?.message ||
+        (pending ? "Submitting your recipe…" : "Review your recipe, then generate the cases.");
+      window.dashboardDialogs.open(dialog, trigger);
     } catch (err) { notice(err.message, true); }
     finally { $("create-button").disabled = false; }
   }
@@ -171,8 +176,14 @@
         const watching = watchedRequest === job.request_id;
         if (watching) busy(false);
         if (job.status === "succeeded") {
-          if (dialog.open && watching) await openCreated(job);
-          else { state.catalog = await api("/api/experiments"); renderNavigation(); }
+          if (dialog.open && watching && submittedView?.requestId === job.request_id &&
+              submittedView.opening === formRevision && submittedView.navigation === state.revision &&
+              submittedView.dialog === window.dashboardDialogs.revision) {
+            await openCreated(job);
+          } else {
+            state.catalog = await api("/api/experiments");
+            renderNavigation();
+          }
         }
         if (job.request_id === submission) { submission = null; fingerprint = null; }
         if (watching) watchedRequest = null;
@@ -200,6 +211,8 @@
       const signature = JSON.stringify(payload);
       if (!submission || fingerprint !== signature) { submission = crypto.randomUUID(); fingerprint = signature; }
       watchedRequest = submission;
+      submittedView = {requestId: submission, opening: formRevision,
+        navigation: state.revision, dialog: window.dashboardDialogs.revision};
       busy(true); $("create-progress").textContent = "Submitting your recipe…";
       const job = await api("/api/create-experiment", {...payload, request_id: submission});
       showJob(job); shownJob = null; poll();

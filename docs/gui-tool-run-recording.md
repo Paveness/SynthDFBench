@@ -116,10 +116,11 @@ results/<experiment ID>/runs/<run ID>/
 The form also respects a custom dashboard results directory. No arbitrary output
 path is accepted from the browser. Existing runs cannot be overwritten.
 
-**Purpose:** save a traceable attempt using the same rules as `record-run` in the
-CLI. The dashboard refreshes and selects the recorded case. Its saved report
-snapshots may now show that they differ from the current run set; recording does
-not silently regenerate them.
+After saving, the dashboard shows **What this run means** in the status banner
+and under the attempt in the case inspector. It explains the observed outcome,
+what the evaluation matched or found different, and the comparison with a
+compatible scored control when one exists. Choose **View recorded case** to
+open the exact attempt. Saved reports remain snapshots of the runs they include.
 
 If evaluation fails, the operation publishes no run. Correct the evaluator or
 options and retry, or deliberately select **Save without a score** to preserve

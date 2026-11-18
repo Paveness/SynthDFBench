@@ -1,6 +1,7 @@
 /* Execution, supervised recording and scoring are separate actions. */
 (() => {
   const dialog = $("extraction-dialog"), form = $("extraction-form");
+  const openDialog = window.dashboardDialogs?.open ?? (target => target.showModal());
   let context = null, busy = false, uncertain = false, pending = null;
   let watched = null, currentJob = null, timer = null, generation = 0;
 
@@ -32,13 +33,16 @@
   }
   async function prepare(job) {
     const operation = ++generation;
+    const view = window.dashboardDialogs?.revision, navigation = state.revision;
     $("extraction-progress").textContent = "Rechecking the source and original extraction files for recording…";
     error();
     try {
       const prepared = await api("/api/prepare-extraction-recording", {request_id: job.request_id});
-      if (operation !== generation || !dialog.open || currentJob?.request_id !== job.request_id) return;
+      if (operation !== generation || !dialog.open || currentJob?.request_id !== job.request_id ||
+          view !== window.dashboardDialogs?.revision || navigation !== state.revision) return;
+      const trigger = window.dashboardDialogs?.opener(dialog);
       dialog.close();
-      await window.openRecordingForm(job.key, job.case_id, prepared);
+      await window.openRecordingForm(job.key, job.case_id, prepared, trigger);
     } catch (failure) {
       if (operation === generation && dialog.open) error(failure.message);
     }
@@ -60,7 +64,7 @@
     }
     area.append(el("p", "metadata", "This extraction has no ToolRun or score. Review and record opens the existing form; Save tool run is a separate action. Reports use saved recordings later."));
   }
-  function viewExtraction(job) {
+  function viewExtraction(job, trigger) {
     ++generation;
     currentJob = job;
     context = {key: job.key, caseId: job.case_id};
@@ -70,7 +74,7 @@
     $("submit-extraction").hidden = true;
     $("extraction-progress").textContent = job.message;
     error(); result(job);
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog, trigger);
   }
   function showJob(job) {
     if (!job) return;
@@ -85,7 +89,7 @@
       ? "SQLite extraction partial" : "SQLite extraction completed";
     banner.replaceChildren(add(el("div"), el("strong", "", title),
       el("span", "", `${job.case_id} · ${job.message}`)),
-      button("View extraction", () => viewExtraction(job)), button("View case", () => viewCase(job)));
+      button("View extraction", event => viewExtraction(job, event.currentTarget)), button("View case", () => viewCase(job)));
     if (job.status === "running") { banner.prepend(el("span", "spinner")); schedule(); }
     if (!watched) watched = job.request_id;
     if (watched === job.request_id) {
@@ -131,10 +135,10 @@
       }
     }
   }
-  window.openExtractionForm = async (key, caseId) => {
+  window.openExtractionForm = async (key, caseId, trigger) => {
     if (busy || uncertain) {
-      if (currentJob) viewExtraction(currentJob);
-      else if (!dialog.open) dialog.showModal();
+      if (currentJob) viewExtraction(currentJob, trigger);
+      else if (!dialog.open) { ++generation; openDialog(dialog, trigger); }
       return;
     }
     const operation = ++generation;
@@ -150,7 +154,7 @@
     $("extraction-output").textContent = "";
     $("extraction-method").textContent = "";
     $("extraction-progress").textContent = "Loading this case’s eligibility and captured input.";
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog, trigger);
     try {
       const options = await api(`/api/extraction-options?key=${encodeURIComponent(key)}&case_id=${encodeURIComponent(caseId)}`);
       if (operation !== generation || !dialog.open) return;
@@ -172,7 +176,7 @@
   };
   window.extractionAction = (key, caseId) => {
     const area = el("div", "extraction-action");
-    const action = button("Run SQLite extraction", () => window.openExtractionForm(key, caseId));
+    const action = button("Run SQLite extraction", event => window.openExtractionForm(key, caseId, event.currentTarget));
     action.disabled = true;
     const hint = el("p", "metadata", "Checking SQLite extraction eligibility…");
     area.append(action, hint);
@@ -194,7 +198,7 @@
       case_id: captured.caseId, timeout_seconds: timeout});
   });
   $("close-extraction").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { ++generation; });
+  dialog.addEventListener("close", () => { if (!dialog.open) ++generation; });
   if (state.data) renderExperiment();
   poll();
 })();

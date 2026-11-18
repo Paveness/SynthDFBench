@@ -111,6 +111,11 @@ serialize/deserialize in the SQLite build in use. Open the printed local URL,
 including the fragment after `#` if present. Keep the terminal open and press
 Ctrl+C there to stop the server.
 
+Use **Close**, Esc, or a click or tap on the shaded area to dismiss
+**How this works**, a dashboard form, or a saved report. Submitted jobs
+continue in the background. Follow their status banners
+and use the banner buttons to open saved results.
+
 ## First examination in Autopsy
 
 This test asks whether Autopsy's SQLite viewer exports all **12 known active
@@ -122,6 +127,7 @@ is defined independently of the tool. The exercise uses the synthetic table
    rows**. Use `EXP-SQLITE-EXTRACT-001` for this walkthrough and choose **Generate
    experiment**. For a repeat, choose a fresh ID or leave it blank for an
    automatic one. Use the actual saved ID from the sidebar throughout.
+   Reopen the form to continue editing the draft.
 2. Select the experiment and choose **Refresh & verify**. In **Cases & results**,
    select its sole control, `CASE-SQLITE-EXTRACT-001-CONTROL` for this example.
    Under **Artifact input**, choose **Open containing folder** to locate
@@ -144,7 +150,9 @@ is defined independently of the tool. The exercise uses the synthetic table
    under **Exported results file** when one exists. Use **Evaluate this export**
    → `sqlite-extraction-csv` with `{}`. Add **Notes** and **Supporting screenshots
    or logs** as available. Enter the actual examination time if known. Leave
-   **Run ID** blank for a fresh one and choose **Save tool run**.
+   **Run ID** blank for a fresh one and choose **Save tool run**. Read **What
+   this run means** in the save banner or the case inspector. **View recorded
+   case** opens the exact saved attempt.
 6. Open **Saved reports** → **Generate report**, keep the control selected,
    choose **Autopsy** under **Recorded tools**, then generate the report. Use
    **Read report** to reopen and verify it. A complete, exact match yields
@@ -170,8 +178,9 @@ TP counts correctly matched records, FP counts incorrect or extra output, and
 FN counts expected records that were missed. The fixed extraction evaluator
 counts a row with a changed value as one FP and one FN. Precision is the share
 of output that matched. Recall is the share of expected records found exactly.
-F1 is their harmonic mean. A failed run with no usable export has accuracy
-`N/A`. Include those attempts when describing coverage.
+F1 combines precision and recall. Higher F1 means closer agreement on the
+fields checked under the same scoring rules. A failed run with no usable export
+has accuracy `N/A`. Include those attempts when describing coverage.
 
 The completed study tested 18 cases and recorded 36 actual attempts. Its
 analysis contains 28 scored attempts and eight failures. Read the attempt

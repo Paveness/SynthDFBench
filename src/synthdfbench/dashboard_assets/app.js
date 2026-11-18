@@ -12,6 +12,78 @@ const el = (tag, className, text) => {
 };
 const add = (parent, ...nodes) => { parent.append(...nodes); return parent; };
 const button = (text, action, cls = "secondary") => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", action); return b; };
+const dialogOrigins = new Map();
+let dialogRevision = 0;
+const dashboardDialogs = window.dashboardDialogs = {
+  get revision() { return dialogRevision; },
+  opener(dialog) { return dialogOrigins.get(dialog)?.trigger; },
+  open(dialog, trigger = document.activeElement) {
+    if (dialog.open) return;
+    dialogOrigins.delete(dialog);
+    dialogOrigins.set(dialog, {trigger, navigation: state.revision});
+    ++dialogRevision;
+    dialog.showModal();
+  }
+};
+function enableBackdropDismissal(dialog) {
+  let press = null, release = null;
+  function clear() { press = null; release = null; }
+  function onBackdrop(event) {
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return dialog.open && event.target === dialog &&
+      (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom);
+  }
+  function moved(event) { return Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8; }
+  function restoreFocus(origin, closingRevision) {
+    if (!origin || dialog.open || closingRevision !== dialogRevision || origin.navigation !== state.revision) return;
+    const trigger = origin.trigger, active = document.activeElement;
+    if (!trigger?.isConnected || trigger.disabled || (active !== document.body && !dialog.contains(active))) return;
+    const foreground = [...dialogOrigins.keys()].findLast(candidate => candidate.open);
+    if (!foreground || foreground.contains(trigger)) trigger.focus({preventScroll: true});
+  }
+  // The dialog is also the pointer target over its padding and scrollbars.
+  // Only close on the click that finishes a deliberate backdrop gesture.
+  dialog.addEventListener("pointerdown", event => {
+    clear();
+    if (event.isPrimary && event.button === 0 && onBackdrop(event)) {
+      press = {id: event.pointerId, x: event.clientX, y: event.clientY};
+    }
+  });
+  dialog.addEventListener("pointermove", event => {
+    if (press?.id === event.pointerId && (!onBackdrop(event) || moved(event))) clear();
+  });
+  dialog.addEventListener("pointerup", event => {
+    if (press?.id === event.pointerId && event.button === 0 && onBackdrop(event) && !moved(event)) {
+      release = event.pointerId;
+    }
+    press = null;
+  });
+  dialog.addEventListener("pointercancel", clear);
+  dialog.addEventListener("click", event => {
+    const dismiss = release !== null && event.button === 0 && event.detail > 0 &&
+      (event.pointerId === undefined || event.pointerId === release) && onBackdrop(event);
+    clear();
+    if (dismiss) {
+      event.preventDefault();
+      const origin = dialogOrigins.get(dialog), closingRevision = dialogRevision;
+      dialog.close();
+      restoreFocus(origin, closingRevision);
+    }
+  });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    clear();
+    const origin = dialogOrigins.get(dialog), closingRevision = dialogRevision;
+    dialogOrigins.delete(dialog);
+    restoreFocus(origin, closingRevision);
+    requestAnimationFrame(() => restoreFocus(origin, closingRevision));
+  });
+}
+for (const name of ["create", "report", "robustness", "record", "extraction"]) {
+  enableBackdropDismissal($(`${name}-dialog`));
+}
+enableBackdropDismissal($("modal"));
+
 const date = (value) => value ? new Date(value).toLocaleString() : "Not recorded";
 const score = (value) => value === null || value === undefined ? "—" : Number(value).toFixed(2);
 const readable = (value) => String(value).replaceAll("_", " ");
@@ -66,23 +138,42 @@ async function refresh() {
     if (revision === state.revision) $("content").replaceChildren(empty("Workspace unavailable", error.message));
   } finally { $("refresh-button").disabled = false; }
 }
-async function selectExperiment(key) {
+function selectedConditionRunId() {
+  if (state.group === "all") return null;
+  return state.data?.report?.rows.find(row => row.group_id === state.group && row.run)?.run.run_id;
+}
+function showExperimentData(data, conditionRunId) {
+  state.data = data;
+  if (!data.cases.some(c => c.case_id === state.caseId)) state.caseId = data.cases[0]?.case_id || null;
+  if (conditionRunId) {
+    // Group IDs can move when another tool is recorded. Keep the same conditions.
+    state.group = data.report?.rows.find(row => row.run?.run_id === conditionRunId)?.group_id || "all";
+  } else if (!(data.report?.groups || []).some(g => g.group_id === state.group)) state.group = "all";
+  renderExperiment();
+}
+async function selectExperiment(key, {caseId = null, runId = null} = {}) {
   const revision = ++state.revision;
   const changed = state.key !== key;
+  const conditionRunId = changed || caseId ? null : selectedConditionRunId();
   state.key = key;
   state.data = null;
-  if (changed) { state.caseId = null; state.group = "all"; }
+  if (changed || caseId) { state.caseId = caseId; state.group = "all"; }
   renderNavigation(); notice("");
   $("content").replaceChildren(empty("Verifying this experiment…", "Reading the saved evidence, hashes and recorded attempts."));
   try {
     const data = await api(`/api/experiment?key=${encodeURIComponent(key)}`);
-    if (revision !== state.revision) return;
-    state.data = data;
-    if (!data.cases.some(c => c.case_id === state.caseId)) state.caseId = data.cases[0]?.case_id || null;
-    if (!(data.report?.groups || []).some(g => g.group_id === state.group)) state.group = "all";
-    renderExperiment();
+    if (revision === state.revision) {
+      showExperimentData(data, conditionRunId);
+      if (runId) {
+        const target = $(`attempt-${runId}`) || $("case-detail");
+        target?.focus({preventScroll: true});
+        target?.scrollIntoView({block: "nearest"});
+      }
+    }
+    return data;
   } catch (error) {
     if (revision === state.revision) $("content").replaceChildren(empty("Experiment unavailable", error.message));
+    return null;
   }
 }
 function currentRows() {
@@ -163,7 +254,7 @@ function caseTable(rows) {
     const all = el("option", "", "All tool conditions"); all.value = "all"; filter.append(all);
     groups.forEach(g => { const option = el("option", "", `${g.tool.name} ${g.tool.version || "(version unknown)"} · ${g.input_kind} · ${g.result_processing ? "Derived CSV · " + g.result_processing : "Raw export"} · ${g.group_id}`); option.value = g.group_id; filter.append(option); });
     filter.value = state.group;
-    filter.addEventListener("change", () => { state.group = filter.value; renderExperiment(); });
+    filter.addEventListener("change", () => { ++state.revision; state.group = filter.value; renderExperiment(); });
     const label = el("label", "", "Tool conditions"); label.htmlFor = filter.id;
     pane.append(add(el("div", "conditions"), label, filter));
   }
@@ -173,7 +264,12 @@ function caseTable(rows) {
   state.data.cases.forEach(c => {
     const matching = rows.filter(row => row.case_id === c.case_id && row.run);
     const tr = el("tr", state.caseId === c.case_id ? "selected" : "");
-    const choose = button(c.role === "control" ? "Control" : "Corrupted variant", () => { state.caseId = c.case_id; renderExperiment(); $("case-detail").focus({preventScroll: true}); }, "case-button");
+    const choose = button(c.role === "control" ? "Control" : "Corrupted variant", () => {
+      ++state.revision;
+      state.caseId = c.case_id;
+      renderExperiment();
+      $("case-detail").focus({preventScroll: true});
+    }, "case-button");
     choose.append(el("small", "", c.case_id)); choose.setAttribute("aria-label", `Inspect ${c.case_id}`);
     choose.setAttribute("aria-pressed", String(state.caseId === c.case_id));
     tr.append(add(el("td"), choose), el("td", "", c.severity), el("td", "", state.data.run_error ? "Unavailable" : matching.length));
@@ -208,7 +304,7 @@ function caseDetails(rows) {
   }
   body.append(el("p", "metadata", "Use the input kind recorded for your run. ZIP packages are containers, not disk images."));
   const caseKey = state.key;
-  body.append(button("Record tool run", () => window.openRecordingForm(caseKey, c.case_id), "primary"));
+  body.append(button("Record tool run", event => window.openRecordingForm(caseKey, c.case_id, null, event.currentTarget), "primary"));
   if (window.extractionAction) body.append(window.extractionAction(caseKey, c.case_id));
   const attempts = rows.filter(row => row.case_id === c.case_id && row.run);
   body.append(el("h3", "", "Recorded attempts"));
@@ -221,8 +317,27 @@ function taskOutcome(evaluation) {
   const test = evaluation?.diagnostics?.wal_task || evaluation?.diagnostics?.extraction_test;
   return test ? `${test.task_id}: ${test.outcome.toUpperCase()}` : "";
 }
+function runMeaning(row, data, message) {
+  const section = add(el("section", "run-meaning"), el("h5", "", "What this run means"));
+  if (!row) return add(section, el("p", "", message));
+  const meaning = describeRunMeaning(row, data.report.rows, data.experiment.mode);
+  section.append(el("p", "", meaning.outcome));
+  if (meaning.limitation) {
+    section.append(add(el("p", "run-meaning-limitation"),
+      el("strong", "", "Recorded limitation"), el("br"), document.createTextNode(meaning.limitation)));
+  }
+  section.append(el("p", "", meaning.matches));
+  for (const line of meaning.scope) section.append(el("p", "", line));
+  if (meaning.differences.length) {
+    section.append(add(el("ul"), ...meaning.differences.map(line => el("li", "", line))));
+  }
+  section.append(el("p", "run-meaning-baseline", meaning.baseline));
+  return section;
+}
 function attempt(row) {
   const run = row.run, block = el("article", "attempt");
+  block.id = `attempt-${run.run_id}`;
+  block.tabIndex = -1;
   block.append(add(el("div", "attempt-title"), el("h4", "", run.run_id), badge(readable(run.status), run.status === "success" ? "good" : run.status === "failed" ? "bad" : "warn")));
   block.append(el("p", "metadata", `${run.tool.name} ${run.tool.version || "· version not recorded"} · ${run.input_kind} input`));
   if (row.attribution_corrections?.length) block.append(el("div", "banner warning",
@@ -236,9 +351,8 @@ function attempt(row) {
     const prefix = run.result_processing ? "DERIVED " : "";
     [[prefix + "PRECISION", score(run.metrics.precision)], [prefix + "RECALL", score(run.metrics.recall)], [prefix + "F1", score(run.metrics.f1)], ["TRUE POSITIVES", run.metrics.true_positives], ["FALSE POSITIVES", run.metrics.false_positives], ["FALSE NEGATIVES", run.metrics.false_negatives]].forEach(([key, value]) => values.append(add(el("div", "metric"), el("small", "", key), el("b", "", value))));
     block.append(values);
-    block.append(el("p", "metadata", row.comparison === "extraction_only" ? "Clean extraction test: no corruption comparison applies." : row.f1_change_from_control !== null ? `F1 change from ${row.control_run_id}: ${row.f1_change_from_control > 0 ? "+" : ""}${score(row.f1_change_from_control)}` : `Control comparison unavailable: ${readable(row.comparison)}.`));
-  } else block.append(el("p", "metadata", "No evaluation score recorded. This does not mean F1 = 0."));
-  if (run.error) block.append(el("div", "banner error", run.error));
+  }
+  block.append(runMeaning(row, state.data));
   const detail = add(el("details"), el("summary", "", "Settings, dates & source files"));
   const meta = el("div", "metadata");
   meta.append(el("p", "", `Performed: ${date(run.performed_at)}. Recorded: ${date(run.recorded_at)}.`));
@@ -267,7 +381,9 @@ function attempt(row) {
 }
 function savedReports() {
   const pane = panel("Saved reports", "Previously generated snapshots of this experiment");
-  pane.querySelector(".panel-head").append(button("Generate report", () => window.openReportForm(state.key), "primary"));
+  const generate = button("Generate report", event => window.openReportForm(state.key, event.currentTarget), "primary");
+  generate.id = "generate-report-button";
+  pane.querySelector(".panel-head").append(generate);
   const reports = state.data.saved_reports;
   if (state.data.saved_reports_error) pane.append(el("div", "panel-body metadata", state.data.saved_reports_error));
   if (!reports.length) pane.append(el("p", "panel-body metadata", "No saved reports found. The live overview above is assembled from recorded runs."));
@@ -275,21 +391,28 @@ function savedReports() {
     const scope = report.selected_case_count === undefined ? "" : ` · ${report.selected_case_count} of ${report.total_case_count} cases`;
     const info = add(el("div"), el("b", "", report.report_id), el("p", "", `${report.status === "current" ? "Matches current runs within its selection" : report.status === "snapshot" ? "Saved snapshot · selected runs differ or current runs unavailable" : "Validation failed"}${scope} · ${date(report.created_at)}`));
     if (report.error) info.append(el("p", "", report.error));
-    const read = button("Read report", () => openReport(report)); read.disabled = report.status === "invalid";
+    const read = button("Read report", event => openReport(report, state.key, event.currentTarget)); read.disabled = report.status === "invalid";
     pane.append(add(el("div", "report-entry"), info, read));
   });
   if (reports.length) pane.append(add(el("div", "panel-body"), button("Open reports folder", () => folder("reports"))));
   return pane;
 }
-function showModal(title, ...nodes) {
-  $("modal-title").textContent = title; $("modal-body").replaceChildren(...nodes);
-  if (!$("modal").open) $("modal").showModal();
+function showModal(kind, title, opener, ...nodes) {
+  const modal = $("modal"), body = $("modal-body");
+  modal.dataset.kind = kind;
+  $("modal-title").textContent = title;
+  body.replaceChildren(...nodes);
+  dashboardDialogs.open(modal, opener);
+  // A new reader can open the same report before an earlier read finishes.
+  const marker = body.firstChild;
+  return (...content) => {
+    if (modal.open && body.firstChild === marker) body.replaceChildren(...content);
+  };
 }
-async function openReport(item, key = state.key) {
-  showModal(item.report_id, el("p", "", "Checking the saved report…"));
+async function openReport(item, key = state.key, opener) {
+  const render = showModal("report", item.report_id, opener, el("p", "", "Checking the saved report…"));
   try {
     const report = await api(`/api/report?key=${encodeURIComponent(key)}&report=${encodeURIComponent(item.key)}`);
-    if (!$("modal").open || $("modal-title").textContent !== item.report_id) return;
     const description = el("div", "", `Saved ${date(report.created_at)}. ${item.status === "current" ? "This snapshot matches current runs within its saved case and tool selection." : "This is a saved snapshot; its selected run set differs or current runs could not be validated."}`);
     const selectedIds = report.case_filter ?? report.experiment.cases.map(entry => entry.case_id);
     description.append(el("p", "banner", `${selectedIds.length} of ${report.experiment.cases.length} cases selected. Tool filter: ${report.tool_filter || "All recorded tools"}. All matching attempts of selected cases are retained.`),
@@ -321,17 +444,17 @@ async function openReport(item, key = state.key) {
       conditions.append(el("p", "", `${group.group_id}: ${group.tool.name} ${group.tool.version || "(version unknown)"} · ${group.input_kind} input · ${group.result_processing ? "Derived CSV: " + group.result_processing : "Raw export"}`),
         el("pre", "", group.tool.settings === null ? "Settings not recorded" : JSON.stringify(group.tool.settings, null, 2)));
     });
-    showModal(report.report_id, description, add(el("div", "table-scroll"), table), conditions, ...report.interpretation.map(line => el("p", "muted", line)));
-  } catch (error) { showModal(item.report_id, el("div", "banner error", error.message)); }
+    render(description, add(el("div", "table-scroll"), table), conditions, ...report.interpretation.map(line => el("p", "muted", line)));
+  } catch (error) { render(el("div", "banner error", error.message)); }
 }
-$("help-button").addEventListener("click", () => {
+$("help-button").addEventListener("click", event => {
   const steps = el("ol");
   [["Create or choose an experiment", "Choose Create experiment for the fixed SQLite extraction test or a recipe with corruption levels. Extraction creates one unchanged case; corruption adds an unchanged control. The sidebar discovers saved experiments; this dashboard is not tied to EXP-BITFLIP-001."],
    ["Verify the inputs", "Opening or refreshing an experiment runs the existing integrity checks. This confirms the saved cases still match their manifests and share the expected starting evidence."],
    ["Inspect a case and test its input", "Select a row, then open the artifact or package folder. Run the appropriate input in Autopsy or another external tool. Eligible Chrome-style cases also offer Run SQLite extraction for the bounded active urls or visits table method."],
    ["Record your observation", "Choose Record tool run in the case inspector. Enter the tool version, settings and outcome, select the export, and choose whether to evaluate it. The form uses the same recording and evaluation functions as the CLI. Failed, unscored and missing attempts remain distinct."],
    ["Compare and keep a report", "Choose Generate report under Saved reports. Select test cases and all recorded tools or one tool, then save a new snapshot. Every matching attempt of each selected case is retained. Read it in the dashboard or open the reports folder."]].forEach(([title, text]) => steps.append(add(el("li"), el("strong", "", `${title}. `), document.createTextNode(text))));
-  showModal("Your experiment workflow", steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. Autopsy and other external tool testing remain manual; the built-in SQLite extraction has a separate review-and-record step. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
+  showModal("help", "Your experiment workflow", event.currentTarget, steps, el("p", "muted", "The GUI creates experiments, records observations and saves reports using the same core code as the CLI. Autopsy and other external tool testing remain manual; the built-in SQLite extraction has a separate review-and-record step. Keep the launching terminal open; Ctrl+C stops the dashboard and waits for active jobs to finish."));
 });
 $("close-modal").addEventListener("click", () => $("modal").close());
 $("refresh-button").addEventListener("click", refresh);

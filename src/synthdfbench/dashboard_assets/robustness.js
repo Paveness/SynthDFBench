@@ -1,8 +1,9 @@
 /* Select sources and display the existing robustness service's saved values. */
 (() => {
   const dialog = $("robustness-dialog"), form = $("robustness-form");
+  const openDialog = window.dashboardDialogs?.open ?? (target => target.showModal());
   let context = null, busy = false, pending = null, uncertain = false, watched = null, timer = null;
-  let activeJob = null;
+  let activeJob = null, opening = 0, savedLoad = 0, submittedView = null;
   const completed = new Set();
   const metric = value => value === null || value === undefined ? "N/A" : Number(value).toFixed(2);
 
@@ -56,11 +57,10 @@
       notice(`Opened combined reports folder: ${response.opened}`);
     } catch (failure) { notice(failure.message, true); }
   }
-  async function readReport(key) {
-    showModal(key, el("p", "", "Verifying this saved combined report…"));
+  async function readReport(key, trigger) {
+    const render = showModal("report", key, trigger, el("p", "", "Verifying this saved combined report…"));
     try {
       const data = await api(`/api/robustness-report?report=${encodeURIComponent(key)}`);
-      if (!$("modal").open || $("modal-title").textContent !== key) return;
       const report = data.report, counts = data.counts;
       const cards = el("div", "robustness-counts");
       [[counts.experiments, "Experiments"], [counts.unique_cases, "Unique cases"],
@@ -107,20 +107,25 @@
       report.interpretation.forEach(line => qualifications.append(el("p", "muted", line)));
       const processed = report.sources.some(source => source.rows.some(row => row.run?.result_processing));
       const qualification = el("p", processed ? "banner warning" : "metadata", processed ? "This report includes derived CSV scores. The affected raw exports required quote normalization; these scores apply to the recorded derived values and are not raw CSV-conformance passes." : "Scores in this report use the original raw exports.");
-      showModal(report.report_id, el("p", "banner", `${date(report.created_at)} · ${data.status_message}`),
+      render(el("p", "banner", `${date(report.created_at)} · ${data.status_message}`),
         cards, overview, note, qualification, sources, el("h3", "", "Results grouped by compatible conditions"),
         el("p", "metadata", "Scored and unscored recordings stay separate. Unique cases in the rows below overlap when one case was recorded with and without evaluation; use the overall unique-case count above."),
         summary, conditions, el("h3", "", "All saved attempts"), savedAttempts, qualifications,
         button("Open combined reports folder", openFolder));
     } catch (failure) {
-      if ($("modal").open && $("modal-title").textContent === key) showModal(key, el("div", "banner error", failure.message));
+      render(el("div", "banner error", failure.message));
     }
   }
+  const isOpen = ticket => dialog.open && ticket === opening;
   async function loadSaved() {
+    if (!dialog.open) return;
+    const ticket = opening, load = ++savedLoad;
+    const isCurrent = () => isOpen(ticket) && load === savedLoad;
     const area = $("robustness-saved-reports");
     area.replaceChildren(el("p", "metadata", "Checking saved reports…"));
     try {
       const data = await api("/api/robustness-reports");
+      if (!isCurrent()) return;
       area.replaceChildren();
       if (data.error) area.append(el("p", "banner error", data.error));
       if (!data.reports.length) area.append(el("p", "metadata", "No combined robustness reports saved yet."));
@@ -129,19 +134,21 @@
         if (item.counts) info.append(el("p", "", `${item.counts.experiments} experiments · ${item.counts.unique_cases} unique cases · ${item.counts.recordings} recordings · ${item.counts.scored} scored`));
         if (item.error) info.append(el("p", "", item.error));
         if (item.status === "snapshot") info.append(el("p", "", item.status_message));
-        const read = button("Read combined report", () => readReport(item.key));
+        const read = button("Read combined report", event => readReport(item.key, event.currentTarget));
         read.disabled = item.status === "invalid";
         area.append(add(el("div", "report-entry"), info, read));
       });
       if (data.reports.length) area.append(button("Open combined reports folder", openFolder));
-    } catch (failure) { area.replaceChildren(el("p", "banner error", failure.message)); }
+    } catch (failure) {
+      if (isCurrent()) area.replaceChildren(el("p", "banner error", failure.message));
+    }
   }
   function schedule(ms = 1200) {
     clearTimeout(timer);
     timer = setTimeout(poll, ms);
   }
   async function showJob(job) {
-    if (!job) return;
+    if (!job || completed.has(job.request_id)) return;
     activeJob = job;
     const banner = $("robustness-status"), wasWatched = watched === job.request_id;
     banner.hidden = false;
@@ -155,24 +162,29 @@
       schedule();
       return;
     }
-    if (job.status === "succeeded") banner.append(button("Read combined report", () => readReport(job.report_id)), button("Open reports folder", openFolder));
-    const first = !completed.has(job.request_id);
+    if (job.status === "succeeded") banner.append(button("Read combined report", event => readReport(job.report_id, event.currentTarget)), button("Open reports folder", openFolder));
     completed.add(job.request_id);
     if (watched === job.request_id) {
       pending = null; uncertain = false; watched = null;
       setBusy(false);
       if (job.status === "failed") error(job.message);
     }
-    if (first && wasWatched && job.status === "succeeded") {
+    if (wasWatched && job.status === "succeeded" && dialog.open) {
+      const view = submittedView;
       await loadSaved();
-      if (dialog.open) dialog.close();
-      await readReport(job.report_id);
+      if (activeJob !== job || view !== submittedView || !isOpen(view?.opening) ||
+          view.navigation !== state.revision || view.dialog !== window.dashboardDialogs?.revision) return;
+      const trigger = window.dashboardDialogs?.opener(dialog);
+      dialog.close();
+      await readReport(job.report_id, trigger);
     }
   }
   async function poll() {
     clearTimeout(timer);
+    const captured = watched;
     try {
-      const job = await api(`/api/robustness-reporting${watched ? `?request_id=${encodeURIComponent(watched)}` : ""}`);
+      const job = await api(`/api/robustness-reporting${captured ? `?request_id=${encodeURIComponent(captured)}` : ""}`);
+      if (captured !== watched) return;
       if (job) await showJob(job);
       else if (uncertain) $("robustness-progress").textContent = "Submission not yet confirmed. Retry the same request to avoid creating a duplicate.";
     } catch (failure) {
@@ -203,20 +215,23 @@
       }
     }
   }
-  async function openForm() {
+  async function openForm(event) {
+    const ticket = ++opening;
     error();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog, event?.currentTarget);
     if (busy || uncertain) {
       if (!context) $("robustness-progress").textContent = "A combined report is in progress; follow its status banner.";
       await poll();
-      if (context) return;
+      if (!isOpen(ticket) || context) return;
     }
     const remembered = context ? selected().map(item => item.key) : (activeJob?.status === "running" ? activeJob.experiment_keys : [state.key]);
     context = null;
     $("submit-robustness").disabled = true;
     $("robustness-experiments").replaceChildren(el("p", "metadata", "Verifying saved experiments and recordings…"));
     try {
-      context = await api("/api/robustness-options");
+      const options = await api("/api/robustness-options");
+      if (!isOpen(ticket)) return;
+      context = options;
       $("robustness-experiments").replaceChildren();
       context.experiments.forEach(item => {
         const input = el("input"); input.type = "checkbox"; input.value = item.key;
@@ -235,6 +250,7 @@
       preview();
       setBusy(busy);
     } catch (failure) {
+      if (!isOpen(ticket)) return;
       error(failure.message);
       $("robustness-progress").textContent = "Close and reopen after resolving this issue.";
     }
@@ -245,11 +261,13 @@
     if (uncertain && pending) { error(); await send(pending); return; }
     if (busy || !context || problem() || !form.reportValidity()) return;
     error();
+    submittedView = {opening, navigation: state.revision, dialog: window.dashboardDialogs?.revision};
     await send({request_id: crypto.randomUUID(), experiment_keys: selected().map(item => item.key),
       tool: $("robustness-tool").value || null, report_id: $("robustness-id").value.trim() || null});
   });
   $("robustness-button").addEventListener("click", openForm);
   $("close-robustness").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { if (!dialog.open) ++opening; });
   $("robustness-tool").addEventListener("change", preview);
   $("robustness-id").addEventListener("input", preview);
   $("refresh-robustness-reports").addEventListener("click", loadSaved);

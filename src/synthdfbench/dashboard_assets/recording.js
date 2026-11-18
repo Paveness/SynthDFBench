@@ -2,6 +2,7 @@
 (() => {
   let catalog = null, context = null, busy = false, watched = null, pending = null;
   let uncertain = false, timer = null, prepared = null, opening = 0, loading = false;
+  let submittedView = null;
   const sourceFields = ["record-case", "record-input", "record-tool", "record-version", "record-modules",
     "record-time", "record-outcome", "record-reason", "record-settings", "record-export", "record-attachments", "record-normalization"];
   function preparedLocks() {
@@ -10,6 +11,7 @@
   }
   const completed = new Set();
   const form = $("record-form"), dialog = $("record-dialog");
+  const openDialog = window.dashboardDialogs?.open ?? (target => target.showModal());
   const help = {
     "sqlite-wal-urls-csv": "Export the complete urls table as UTF-8 CSV: id, url, title, visit_count, last_visit_time. Keep the raw Chrome microsecond timestamp. All fields are scored against this case’s committed WAL prefix.",
     "sqlite-extraction-csv": "Fixed SQLITE-ACTIVE-ROWS-001 test. Export the complete extraction_records table as UTF-8 CSV. Checks every field, significant spaces and leading-zero IDs; no options needed.",
@@ -117,15 +119,34 @@
     clearTimeout(timer);
     timer = setTimeout(poll, ms);
   }
-  async function viewCase(job) {
-    state.group = "all";
-    state.caseId = job.case_id;
-    await selectExperiment(job.key);
-    state.caseId = job.case_id;
-    if (state.data) renderExperiment();
+  async function showSavedMeaning(job, banner, follow, updateView) {
+    const section = runMeaning(null, null, "Checking the saved attempt…");
+    banner.append(button("View recorded case", () => selectExperiment(job.key, {
+      caseId: job.case_id, runId: job.run_id
+    })), section);
+    const revision = state.revision, view = window.dashboardDialogs?.revision;
+    let data = null;
+    try {
+      data = follow ? await selectExperiment(job.key, {caseId: job.case_id}) :
+        await api(`/api/experiment?key=${encodeURIComponent(job.key)}`);
+    } catch {
+      // Saving succeeded. A failed read only makes the explanation unavailable.
+    }
+    if (!section.isConnected) return;
+    const row = data?.key === job.key && data.integrity === "verified" && !data.run_error ?
+      data.report?.rows.find(item => item.case_id === job.case_id && item.run?.run_id === job.run_id) : null;
+    section.replaceWith(runMeaning(row, data, "The run was saved. A verified explanation is unavailable. Open the recorded case to check it again."));
+    if (row && updateView && !follow && revision === state.revision && state.key === job.key && state.data &&
+        view === window.dashboardDialogs?.revision && !document.querySelector("dialog[open]")) {
+      showExperimentData(data, selectedConditionRunId());
+    }
   }
   async function showJob(job) {
-    if (!job) return;
+    if (!job || (watched && job.request_id !== watched) || completed.has(job.request_id)) return;
+    if (job.status !== "running") completed.add(job.request_id);
+    const sameForm = dialog.open && submittedView?.requestId === job.request_id &&
+      submittedView.opening === opening && submittedView.revision === state.revision &&
+      submittedView.dialog === window.dashboardDialogs?.revision;
     const banner = $("recording-status");
     banner.hidden = false;
     banner.className = `banner creation-job ${job.status === "failed" ? "error" : ""}`;
@@ -145,14 +166,12 @@
         pending = null;
         if (job.status === "failed") {
           error(`${job.message} Correct the form and save again, or choose Save without a score if you want to preserve an export that cannot yet be evaluated.`);
-        } else if (!completed.has(job.request_id)) {
-          dialog.close();
-          if (!prepared) await viewCase(job);
-        }
+        } else if (sameForm) dialog.close();
       }
     }
-    if (job.status === "succeeded") banner.append(button("View recorded case", () => viewCase(job)));
-    if (job.status !== "running") completed.add(job.request_id);
+    if (job.status === "succeeded") {
+      await showSavedMeaning(job, banner, sameForm && !submittedView.prepared, sameForm);
+    }
   }
   async function poll() {
     clearTimeout(timer);
@@ -178,10 +197,12 @@
     $("record-progress").textContent = "Uploading to the local dashboard and checking your observation…";
     try {
       const job = await api("/api/record-run", payload);
+      if (watched !== payload.request_id) return;
       pending = null;
       uncertain = false;
       await showJob(job);
     } catch (failure) {
+      if (watched !== payload.request_id) return;
       if (failure.status && failure.status < 500) {
         setBusy(false); pending = null; watched = null;
         error(failure.message);
@@ -197,9 +218,9 @@
       }
     }
   }
-  window.openRecordingForm = async (key, caseId, observation = null) => {
-    if (busy || uncertain) {
-      if (context && !dialog.open) dialog.showModal();
+  window.openRecordingForm = async (key, caseId, observation = null, trigger) => {
+    if ((busy && !loading) || uncertain) {
+      if (context && !dialog.open) { ++opening; openDialog(dialog, trigger); }
       else if (!context) notice("A tool run is being saved. Follow its status banner; the form will be available when recording finishes.");
       await poll();
       return false;
@@ -265,7 +286,7 @@
       $("record-time-help").textContent = `Original recorded timestamp: ${observed.performed_at}. Its full precision is preserved when saved.`;
       $("record-prepared-files").textContent = `Verified original export: ${record.results?.name || "none (failed extraction)"}. Supporting provenance: ${record.attachments.map(file => file.name).join(", ")}. Source-bound fields and files are locked; review evaluator settings below or choose Save without a score.`;
     }
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog, trigger);
     loading = true; setBusy(true);
     try {
       const options = await api("/api/recording-options");
@@ -290,6 +311,7 @@
     if (uncertain && pending) { error(); await send(pending); return; }
     if (busy || !form.reportValidity()) return;
     error();
+    const view = {opening, revision: state.revision, dialog: window.dashboardDialogs?.revision, prepared: Boolean(prepared)};
     try {
       if (!catalog || !context) throw new Error("Close and reopen the form to load the available evaluators.");
       setBusy(true);
@@ -299,6 +321,7 @@
           throw new Error("The prepared extraction identity changed. Close this form and review the extraction again.");
       }
       const payload = await submission();
+      submittedView = {...view, requestId: payload.request_id};
       await send(payload);
     } catch (failure) { setBusy(false); error(failure.message); }
   });
@@ -323,6 +346,7 @@
   $("record-input").addEventListener("change", inputPreview);
   $("close-record").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     ++opening;
     if (loading) { loading = false; setBusy(false); }
   });
