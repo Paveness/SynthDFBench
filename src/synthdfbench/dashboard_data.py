@@ -94,6 +94,7 @@ class DashboardStore:
             truth = read_model(safe_file(case_root, "ground_truth.json"), GroundTruth)
             data["cases"].append({**case.model_dump(mode="json"), "record_count": len(truth.records),
                 "artifact_file": str(safe_file(root, case.artifact_path)),
+                "artifact_files": [str(safe_file(case_root, name)) for name in manifest.mutated.files],
                 "evidence_file": str(safe_file(root, case.evidence_path)),
                 "artifact_format": manifest.mutated.format})
             if experiment.plugins.generator.name == "sqlite-chrome-wal":

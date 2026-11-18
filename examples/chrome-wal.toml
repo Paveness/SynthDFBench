@@ -1,0 +1,23 @@
+# A database/WAL pair with final committed URL truth.
+# Keep history.sqlite and history.sqlite-wal together for tool testing.
+output_dir = "../cases"
+
+[run]
+seed = 12345
+severity = 0.25
+
+[run.generator]
+name = "sqlite-chrome-wal-damage"
+[run.generator.options]
+records = 200
+transactions = 20
+workload = "mixed"
+updates_per_transaction = 2
+
+[run.mutator]
+name = "member3-wal-payload-overwrite"
+[run.mutator.options]
+checksum_policy = "preserve"
+
+[run.image_builder]
+name = "zip-bundle"

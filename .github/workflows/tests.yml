@@ -33,3 +33,9 @@ jobs:
         run: |
           python -m synthdfbench doctor --require-dbstat
           python scripts/smoke.py --mode chrome-visits --output-dir smoke/chrome-visits
+      - name: Integrated database/WAL example and byte reproduction
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          python -m synthdfbench experiment --config examples/chrome-wal.toml --output-dir smoke/wal --experiment-id EXP-CI-WAL --severities 0.25 1
+          python -m synthdfbench validate-experiment smoke/wal/EXP-CI-WAL
+          python -m synthdfbench reproduce smoke/wal/EXP-CI-WAL/cases/CASE-CI-WAL-M001 --output-dir smoke/wal-replay --case-id CASE-CI-WAL-REPLAY

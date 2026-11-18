@@ -86,6 +86,12 @@ Choose **Combined robustness report** in the toolbar to select multiple experime
 retain all recordings and save a cross-experiment summary using the existing reporting
 service. See the [GUI robustness walkthrough](docs/gui-robustness-reporting.md).
 For Member 3’s standalone database mutations, follow the [GUI testing guide](docs/member3-gui-testing.md).
+The [Member 3 acceptance guide](docs/member3-final-acceptance.md) defines all five
+physical operators and their byte/preservation checks. For the three WAL damage
+operators and mixed transactions use [Member 3 WAL mutation fixtures](docs/wal-integration.md),
+generator `sqlite-chrome-wal-damage`, and [examples/chrome-wal.toml](examples/chrome-wal.toml).
+The existing `sqlite-chrome-wal` committed-prefix extraction/scoring task remains
+separate and uses [its original recipe and evaluator](docs/sqlite-wal.md).
 External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
 
