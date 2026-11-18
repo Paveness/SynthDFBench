@@ -3,6 +3,11 @@
 The reviewed teammate generator and mutation engine are isolated under
 `src/synthdfbench/contrib/member3/`. The framework bridges are in
 `src/synthdfbench/plugins/member3.py`.
+The [final Member 3 acceptance](member3-final-acceptance.md) documents two standalone
+and three WAL physical operators. Additional WAL damage bridges are isolated in
+`plugins/member3_wal.py`, using the distinct generator `sqlite-chrome-wal-damage`.
+The existing scored `sqlite-chrome-wal` workflow and its expected-results contract
+remain intact; the two tasks have different declared targets.
 
 | Framework plugin | Role | Severity |
 | --- | --- | --- |
@@ -10,11 +15,18 @@ The reviewed teammate generator and mutation engine are isolated under
 | `member3-database-truncation` | Remove whole tail pages while retaining page 1 | Fraction of non-header pages, rounded down |
 | `member3-partial-page-overwrite` | Zero one 64-byte live-cell window on each selected data leaf page | Fraction of eligible `urls`/`visits` pages, rounded down |
 | `sqlite-chrome-wal` + `sqlite-wal-tail-truncate` | Generate a Chrome-style database/WAL pair and remove complete latest transactions | Fraction of committed transactions, rounded down |
+| `sqlite-chrome-wal-damage` | Generate title-update or mixed WAL mutation fixtures with original final committed URL truth | Generator options: records, transactions, workload, updates_per_transaction |
+| `member3-wal-tail-truncation` | Remove latest complete committed WAL transactions | Fraction of transactions, rounded down |
+| `member3-wal-partial-frame` | Cut bytes from the final WAL frame, retaining at least one byte | Fraction of frame size minus one, rounded down |
+| `member3-wal-payload-overwrite` | Zero 64-byte cell-start windows in eligible historical frames | Fraction of frames, rounded down; preserve/recompute checksum policy |
 
 These names keep Member 3's truncation behavior separate from the existing
 `sqlite-tail-truncate`, which rounds upward. Small positive Member 3 severities
 can produce no change. Severity describes physical damage, not an expected
 record-loss percentage.
+Single-case `generate` accepts the Member 3 rounding-to-zero result. Paired
+experiments reject unchanged positive variants. The separate scored WAL task
+rejects positive tail truncation that removes no transactions in its mutator.
 
 ## Setup and a first case
 
@@ -152,8 +164,11 @@ WAL together, removes whole latest transactions and scores `urls` with
 `sqlite-wal-urls-csv` against the expected state in `expected_results.json`.
 Follow the [current WAL walkthrough](sqlite-wal.md).
 
-The remaining WAL operators, fixture modules and restored benchmark utilities
-are available as standalone contributed source. Use their original entry
+The three Member 3 WAL damage bridges also run through CLI/dashboard experiments,
+using `sqlite-chrome-wal-damage` with the `member3-wal-*` mutators. They preserve
+original committed truth for mutation acceptance and do not generate the scored
+task's `expected_results.json`. See the [Member 3 WAL guide](wal-integration.md).
+Contributed fixture modules and benchmark utilities retain their original entry
 points with the `synthdfbench.contrib.member3` prefix and the handoff guide.
 For those standalone modules, `baseline_ground_truth.json` describes the
 earlier checkpointed state. Original fixture regeneration was

@@ -60,6 +60,13 @@ have a JSON options box and their schema available in the form. Registering a pl
 does not establish compatibility with every other plugin; the existing runner and
 plugin checks still decide whether the selected recipe is valid.
 
+For **Member 3 WAL mutation fixtures**, choose a matching `member3-wal-*` method and keep
+the database and `-wal` file together. Both appear in the case inspector and run
+recording form. The [WAL guide](wal-integration.md) provides a complete recipe,
+severity definitions, checksum choices and non-synced Windows output setup.
+The existing **Chrome URL database + WAL** choice continues to use
+`sqlite-wal-tail-truncate` and the separate committed-prefix extraction target.
+
 Changing a plugin replaces its option fields, so options from the previous plugin
 are not silently carried into the new one.
 
