@@ -1,0 +1,19 @@
+# Member 2 Android SMS profile (mmssms.db: sms, threads, canonical_addresses).
+# Paired test: experiment --severities 0.1 0.25 0.5 adds control 0 automatically.
+# Score a raw sms-table CSV with examples/android-sms-csv-options.json.
+[run]
+seed = 12345
+severity = 0.25
+
+[run.generator]
+name = "sqlite-android-sms"
+
+[run.generator.options]
+records = 200
+contacts = 12
+
+[run.mutator]
+name = "member3-database-truncation"
+
+[run.image_builder]
+name = "zip-bundle"

@@ -15,7 +15,7 @@
     $("seed-help").textContent = extraction() ? "This fixture always contains the same 12 declared rows. Its seed is recorded but does not change the data." : "Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.";
   }
   const kinds = {generator: "Artifact generator", mutator: "Corruption method", image_builder: "Evidence package builder"};
-  const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-chrome-visits": "Chrome individual visits", "sqlite-chrome-wal": "Chrome URL database + WAL", "sqlite-wal-tail-truncate": "Remove latest WAL transactions", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle",
+  const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-chrome-downloads": "Chrome download history", "sqlite-android-sms": "Android SMS messages (mmssms.db)", "sqlite-chrome-visits": "Chrome individual visits", "sqlite-chrome-wal": "Chrome URL database + WAL", "sqlite-wal-tail-truncate": "Remove latest WAL transactions", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle",
     "sqlite-chrome-wal-damage": "Member 3 WAL mutation fixtures",
     "member3-wal-tail-truncation": "Member 3 WAL transaction truncation",
     "member3-wal-partial-frame": "Cut the final WAL frame short",
@@ -28,6 +28,8 @@
     "member3-wal-tail-truncation": "Use with Member 3 WAL mutation fixtures. Removes a fraction of latest complete transactions, rounded down. The main database stays unchanged; severity is not a record-loss percentage.",
     "member3-wal-partial-frame": "Use with Member 3 WAL mutation fixtures. Removes a fraction of removable bytes in the final frame, rounded down, leaving at least one byte. Earlier committed transactions can remain readable.",
     "member3-wal-payload-overwrite": "Use with Member 3 WAL mutation fixtures. Writes 64 zero bytes in a fraction of eligible historical frames, rounded down. Preserve leaves checksums unchanged; recompute makes controlled checksum-valid corruption. Severity does not predict lost records.",
+    "sqlite-chrome-downloads": "Creates a Chrome-style History file with downloads and redirect URL chains: completed, cancelled and interrupted downloads with Windows target paths. The records option counts downloads.",
+    "sqlite-android-sms": "Creates an Android mmssms.db with sms, threads and canonical_addresses tables. Inbox and sent messages, service senders and text with commas, quotes and emoji. The records option counts messages; contacts sets the number of conversation partners.",
     "sqlite-chrome-visits": "Creates Chrome-style URL rows and individual visits, with separate pre-mutation visit ground truth. The records option counts URLs; each URL has a variable number of visits.",
     "zip-bundle": "Packages each case into a ZIP container. This is not a raw disk image or E01 file.",
     "sqlite-demo-title-bitflip": "Changes one bit in a title for a seeded fraction of records, rounded up. Severity 0.2 changes 20% of titles; all rows remain readable. This is a field-value comparison exercise.",

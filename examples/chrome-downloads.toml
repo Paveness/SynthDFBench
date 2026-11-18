@@ -1,0 +1,18 @@
+# Member 2 Chrome downloads profile (History: downloads + downloads_url_chains).
+# Paired test: experiment --severities 0.1 0.25 0.5 adds control 0 automatically.
+# Score a raw downloads-table CSV with examples/chrome-downloads-csv-options.json.
+[run]
+seed = 12345
+severity = 0.25
+
+[run.generator]
+name = "sqlite-chrome-downloads"
+
+[run.generator.options]
+records = 200
+
+[run.mutator]
+name = "member3-database-truncation"
+
+[run.image_builder]
+name = "zip-bundle"

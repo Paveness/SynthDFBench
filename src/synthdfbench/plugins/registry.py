@@ -59,6 +59,8 @@ def default_registry() -> Registry:
         Member3PartialPageOverwriteMutator,
     )
 
+    from .chrome_downloads import SQLiteChromeDownloadsGenerator
+    from .android_sms import SQLiteAndroidSMSGenerator
     from .sqlite_wal import SQLiteChromeWALGenerator, SQLiteWALTailTruncationMutator, SQLiteWALURLsCSVEvaluator
     from .member3_wal import (
         SQLiteChromeWALDamageGenerator, Member3WALTailTruncationMutator,
@@ -74,6 +76,8 @@ def default_registry() -> Registry:
     registry.register("generator", SQLiteChromeHistoryGenerator())
     registry.register("generator", SQLiteChromeVisitsGenerator())
     registry.register("generator", SQLiteChromeWALDamageGenerator())
+    registry.register("generator", SQLiteChromeDownloadsGenerator())
+    registry.register("generator", SQLiteAndroidSMSGenerator())
     registry.register("mutator", NoOpMutator())
     registry.register("mutator", SQLiteTailTruncationMutator())
     registry.register("mutator", SQLiteDemoTitleBitFlipMutator())
