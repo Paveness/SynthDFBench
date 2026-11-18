@@ -9,6 +9,7 @@ The reviewed teammate generator and mutation engine are isolated under
 | `sqlite-chrome-history` | Generate a synthetic Chrome-style `urls`/`visits` database | Generator option: `records`, default 1,000 |
 | `member3-database-truncation` | Remove whole tail pages while retaining page 1 | Fraction of non-header pages, rounded down |
 | `member3-partial-page-overwrite` | Zero one 64-byte live-cell window on each selected data leaf page | Fraction of eligible `urls`/`visits` pages, rounded down |
+| `sqlite-chrome-wal` + `sqlite-wal-tail-truncate` | Generate a Chrome-style database/WAL pair and remove complete latest transactions | Fraction of committed transactions, rounded down |
 
 These names keep Member 3's truncation behavior separate from the existing
 `sqlite-tail-truncate`, which rounds upward. Small positive Member 3 severities
@@ -45,13 +46,13 @@ Generate a case into a fresh output directory:
 ```
 
 For overwrite, choose `--mutator member3-partial-page-overwrite`. Both bridges
-support severity zero as an exact byte copy without DBSTAT discovery. For a supported separate Windows environment, follow
-[Setup and handover](setup-and-handover.md). Positive
+support severity zero as an exact byte copy without DBSTAT discovery. For the
+standard Windows environment, follow [Setup and handover](setup-and-handover.md). Positive
 overwrite fails clearly if DBSTAT is unavailable; it never guesses page ownership.
 
 ## Semantic contract and audit data
 
-The framework scores one logical URL record per `urls` row. `record_id` is the
+The standalone Chrome history workflow scores one logical URL record per `urls` row. `record_id` is the
 string form of the teammate's integer URL ID. Fields are `url`, `title`,
 `visit_count`, and `timestamp`. The timestamp is the URL's last visit, converted
 from Chrome microseconds since 1601 to implicit UTC in
@@ -145,17 +146,17 @@ original ZIP and are not prepopulated by this integration.
 
 ## WAL scope
 
-The WAL parsers, five mutation operators, two fixture builders and restored
-benchmark utilities are retained as contributed source.
-WAL generation and mutation are not registered framework plugins yet. Available
-module entry points can be invoked using the `synthdfbench.contrib.member3`
-prefix, following the preserved handoff documentation and fresh output
-directories. These remain module-level utilities rather than GUI/CLI plugins.
+The registered workflow pairs `sqlite-chrome-wal` with
+`sqlite-wal-tail-truncate` in the CLI and dashboard. It keeps the database and
+WAL together, removes whole latest transactions and scores `urls` with
+`sqlite-wal-urls-csv` against the expected state in `expected_results.json`.
+Follow the [current WAL walkthrough](sqlite-wal.md).
 
-Future WAL bridges must inventory the main database and WAL together, preserve
-offline input pairs, and choose the catalog-linked final committed ground truth.
-`baseline_ground_truth.json` describes the earlier checkpointed state and must not
-be substituted for final committed truth. Original fixture regeneration was
+The remaining WAL operators, fixture modules and restored benchmark utilities
+are available as standalone contributed source. Use their original entry
+points with the `synthdfbench.contrib.member3` prefix and the handoff guide.
+For those standalone modules, `baseline_ground_truth.json` describes the
+earlier checkpointed state. Original fixture regeneration was
 validated with Python 3.12.14, SQLite 3.53.1 and Faker 40.40.0; byte hashes may
 differ under other versions.
 

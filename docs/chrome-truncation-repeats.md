@@ -18,11 +18,7 @@ outcome into either new experiment.
 
 ## 1. Prepare and validate the two new pairs
 
-Use this repository folder:
-
-~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench
-~~~
+Run commands from the checkout folder containing `pyproject.toml`.
 
 If the two experiments are already prepared, skip generation and validate them.
 The commands below document how they are produced for the first time; existing
@@ -44,18 +40,24 @@ files and links. The CLI seed override changes the recipe's root seed; no copied
 recipe or new generation algorithm is needed. The root seed affects generated
 history. The truncation operator itself is deterministic and uses no randomness.
 
-Preparation verifies each intact database against its 100 independently generated
-URL truth records, then checks the exact removed bytes and ZIP contents. The
-input-only summaries are saved here:
+The original preparation verified each intact database against its 100
+independently generated URL truth records, then checked the removed bytes and
+ZIP contents. It kept input-only summaries at these locations:
 
 ~~~text
 results/EXP-CHROME-TRUNCATE-002/reference/preparation-summary.json
 results/EXP-CHROME-TRUNCATE-003/reference/preparation-summary.json
 ~~~
 
-The preparation also creates empty **autopsy/csv/** and **autopsy/attachments/**
-folders for each new experiment. It creates no Autopsy export, recorded attempt,
-evaluation or report. Testing and observation are still your next steps.
+On a fresh checkout, create the folders for actual Autopsy exports and
+attachments. Use the experiment IDs you generated:
+
+~~~powershell
+foreach ($experimentId in 'EXP-CHROME-TRUNCATE-002', 'EXP-CHROME-TRUNCATE-003') {
+    $autopsyResults = "results\$experimentId\autopsy"
+    New-Item -ItemType Directory -Force -Path "$autopsyResults\csv", "$autopsyResults\attachments" | Out-Null
+}
+~~~
 
 ## 2. Understand what was damaged
 
@@ -73,13 +75,13 @@ floor(0.1 × (original physical page count − 1)) whole tail pages
 ~~~
 
 It preserves every retained byte, including page 1 and the original header. Read
-each preparation summary and **mutation.json** for measured page size/count,
+each **mutation.json** and any saved preparation summary for page size/count,
 actual removed range, effective severity and hashes. The physical layout can
 vary with seed; do not assume the earlier pair's page count or which table was
 affected. Positive severity must remove actual bytes for these paired cases.
 
-Preparation measured these actual inputs; each page is **4096 bytes**, and each
-M001 has exactly **one tail page removed**:
+The original preparation measured **4096-byte** pages and **one tail page
+removed** in each M001. Use your case's mutation log to confirm its layout.
 
 | Experiment | CONTROL bytes / physical pages | M001 bytes / physical pages | Removed byte interval | Effective severity |
 |---|---:|---:|---|---|
@@ -112,32 +114,32 @@ Use four separate Autopsy cases. Suggested order and names:
 | 4 | EXP-CHROME-TRUNCATE-003 | M001 | SDFB-CHROME-TRUNCATE-003-M001 |
 
 Keep Autopsy working directories outside the generated experiment, results and
-reference folders. For each case, add **Logical Files**, containing only its
-one submitted database below. Always choose **artifacts/mutated/history.sqlite**;
+reference folders. For each case, add **Logical Files** containing only its one
+submitted database. The paths below start at your checkout. Choose **artifacts/mutated/history.sqlite**;
 choosing M001's clean copy would submit an undamaged database by mistake.
 
 **1 — EXP-CHROME-TRUNCATE-002 CONTROL input:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\experiments\EXP-CHROME-TRUNCATE-002\cases\CASE-CHROME-TRUNCATE-002-CONTROL\artifacts\mutated\history.sqlite
+experiments\EXP-CHROME-TRUNCATE-002\cases\CASE-CHROME-TRUNCATE-002-CONTROL\artifacts\mutated\history.sqlite
 ~~~
 
 **2 — EXP-CHROME-TRUNCATE-002 M001 input:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\experiments\EXP-CHROME-TRUNCATE-002\cases\CASE-CHROME-TRUNCATE-002-M001\artifacts\mutated\history.sqlite
+experiments\EXP-CHROME-TRUNCATE-002\cases\CASE-CHROME-TRUNCATE-002-M001\artifacts\mutated\history.sqlite
 ~~~
 
 **3 — EXP-CHROME-TRUNCATE-003 CONTROL input:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\experiments\EXP-CHROME-TRUNCATE-003\cases\CASE-CHROME-TRUNCATE-003-CONTROL\artifacts\mutated\history.sqlite
+experiments\EXP-CHROME-TRUNCATE-003\cases\CASE-CHROME-TRUNCATE-003-CONTROL\artifacts\mutated\history.sqlite
 ~~~
 
 **4 — EXP-CHROME-TRUNCATE-003 M001 input:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\experiments\EXP-CHROME-TRUNCATE-003\cases\CASE-CHROME-TRUNCATE-003-M001\artifacts\mutated\history.sqlite
+experiments\EXP-CHROME-TRUNCATE-003\cases\CASE-CHROME-TRUNCATE-003-M001\artifacts\mutated\history.sqlite
 ~~~
 
 Repeat these steps for each input:
@@ -169,31 +171,31 @@ not verification of your installed 4.23.1 interface; record differing behavior.
 
 **Purpose:** prevent mixing the four results and preserve raw evidence for scoring.
 
-These folders are prepared for you. The CSV files should appear only when Autopsy
-actually exports them. Check whether Autopsy adds the extension automatically.
+Use the folders created in step 1 under your checkout. Save each actual Autopsy
+export and check whether Autopsy adds the extension automatically.
 
 **EXP-CHROME-TRUNCATE-002 CONTROL destination:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\results\EXP-CHROME-TRUNCATE-002\autopsy\csv\CONTROL.csv
+results\EXP-CHROME-TRUNCATE-002\autopsy\csv\CONTROL.csv
 ~~~
 
 **EXP-CHROME-TRUNCATE-002 M001 destination, if exported:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\results\EXP-CHROME-TRUNCATE-002\autopsy\csv\M001.csv
+results\EXP-CHROME-TRUNCATE-002\autopsy\csv\M001.csv
 ~~~
 
 **EXP-CHROME-TRUNCATE-003 CONTROL destination:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\results\EXP-CHROME-TRUNCATE-003\autopsy\csv\CONTROL.csv
+results\EXP-CHROME-TRUNCATE-003\autopsy\csv\CONTROL.csv
 ~~~
 
 **EXP-CHROME-TRUNCATE-003 M001 destination, if exported:**
 
 ~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench\results\EXP-CHROME-TRUNCATE-003\autopsy\csv\M001.csv
+results\EXP-CHROME-TRUNCATE-003\autopsy\csv\M001.csv
 ~~~
 
 Do not open and save the raw CSV through a spreadsheet. This can alter encoding,

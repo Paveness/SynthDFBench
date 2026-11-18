@@ -47,6 +47,10 @@ An internet connection is required for first downloads and dependency installati
 
 ## 3. Install the standard project environment
 
+This is the editable source installation. For a non-editable installation, use
+the [wheel instructions](user-manual.md#install-a-wheel-instead) in a fresh
+checkout and keep using its `.venv`.
+
 ~~~powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1 -PythonExe ".runtime\python\cpython-3.12.14-windows-x86_64-none\python.exe" -RequireDbstat
 ~~~
@@ -83,7 +87,9 @@ after cloning.
 
 **Purpose:** check python_executable, framework_source, dependency versions and
 actual DBSTAT/serialize/deserialize tests. Look for **ready: true**, the selected
-Python/SQLite versions and this checkout's source. Required mode fails with an
+Python/SQLite versions and the expected package location. An editable install
+uses the checkout's source. A wheel install uses `.venv/Lib/site-packages`.
+Required mode fails with an
 explanation when a capability is missing. A missing Sleuth Kit command on PATH
 can still be supplied from a separate tools folder.
 
@@ -114,7 +120,8 @@ Or run the same application directly:
 selects a second project environment automatically. Keep its terminal open.
 Normal GUI work uses the project's **experiments/** and **results/** folders.
 Follow [Member 3 GUI testing](member3-gui-testing.md) to generate and inspect
-matching controls and damaged cases with the two integrated Member 3 operators.
+matching controls and damaged cases with the standalone database operators.
+The registered database/WAL exercise has its own [walkthrough](sqlite-wal.md).
 
 Existing **smoke/FRIEND-CHECK-001** remains a separate automatic workflow check;
 its studies and observations are preserved. It is not a second application or
@@ -143,10 +150,11 @@ Verify image packaging separately with [Sleuth Kit](fat16-image.md#independent-s
 then perform a manual Autopsy experiment when evaluating Autopsy.
 
 For the bounded **Member 5 study**, first complete the installation and smoke
-check above. Install the plotting extra, then prepare the study inputs:
+check above. Install the plotting dependency into your chosen environment, then
+prepare the study inputs:
 
 ~~~powershell
-.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[analysis]"
+.venv\Scripts\python.exe -m pip install -c constraints.txt 'matplotlib>=3.9,<4'
 .venv\Scripts\python.exe scripts\run_member5_study.py --prepare-only
 ~~~
 

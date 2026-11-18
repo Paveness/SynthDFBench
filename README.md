@@ -1,5 +1,7 @@
 # SynthDFBench
 
+**[User manual](docs/user-manual.md)** · **[Completed forensic tool study](docs/member5-results-20261118/README.md)**
+
 A Python CLI framework for generating synthetic forensic artifacts, applying
 controlled mutations, recording forensic-tool attempts and comparing their results.
 It currently includes SQLite demo cases, matching control/corrupted experiments,
@@ -43,8 +45,6 @@ After setup, run these Windows Command Prompt commands from the repository:
 
 ~~~cmd
 .venv\Scripts\python.exe -m synthdfbench doctor --require-dbstat
-.venv\Scripts\python.exe -m synthdfbench generate --config examples/demo.toml --case-id CASE-FIRST
-.venv\Scripts\python.exe -m synthdfbench validate cases/CASE-FIRST
 .venv\Scripts\python.exe -m pytest tests -q
 ~~~
 
@@ -55,9 +55,6 @@ On macOS/Linux, create **.venv** with your chosen Python 3.11+ interpreter and
 use **.venv/bin/python**. Verify the SQLite capabilities required by the selected
 plugins. The full Windows installation steps are in the setup guide; recreate
 your own environment after cloning.
-
-Omit the case ID to get an automatically generated ID. Reusing an existing ID
-fails without replacing the original case.
 
 ### Open the dashboard
 
@@ -88,7 +85,7 @@ baseline comparison. The CLI offers the same scope with repeatable `--case-id`.
 Choose **Combined robustness report** in the toolbar to select multiple experiments,
 retain all recordings and save a cross-experiment summary using the existing reporting
 service. See the [GUI robustness walkthrough](docs/gui-robustness-reporting.md).
-For Member 3’s two integrated mutations, follow the [GUI testing guide](docs/member3-gui-testing.md).
+For Member 3’s standalone database mutations, follow the [GUI testing guide](docs/member3-gui-testing.md).
 External tool execution remains manual. See the [GUI creation walkthrough](docs/gui-experiment-creation.md)
 for a first experiment and an explanation of each field.
 
@@ -99,7 +96,7 @@ values. Reports visibly retain that qualification.
 See the [dashboard walkthrough](docs/dashboard.md) for each step and its purpose,
 custom folder options and an explanation of the code.
 
-### Complete the demo
+### First examination in Autopsy
 
 For a defined external extraction test, choose **Create experiment → SQLite
 active-row extraction · 12 known rows**. This creates one intact database with
@@ -108,6 +105,18 @@ predeclared answers and an exact evaluator. Follow the
 Autopsy, record the raw export and save a report. Expected results are TP12,
 FP0, FN0 and F1=1; these become observed results only after the external test.
 The fixture is a fixed table-viewer/CSV test, not Chrome history or deleted-data recovery.
+
+To generate the same 12-row experiment from the project root in Command Prompt,
+use the commands below. If the ID already exists, open that experiment or use
+a fresh ID consistently. The [extraction walkthrough](docs/sqlite-extraction-test.md)
+continues with the control database, native Autopsy export and report.
+
+~~~cmd
+.venv\Scripts\python.exe -m synthdfbench experiment --config examples/sqlite-extraction.toml --clean-only --experiment-id EXP-SQLITE-EXTRACT-001
+.venv\Scripts\python.exe -m synthdfbench validate-experiment experiments\EXP-SQLITE-EXTRACT-001
+~~~
+
+### Additional extraction tests
 
 For a clean **100-URL Chrome-style history** baseline, follow the
 [Chrome extraction walkthrough](docs/chrome-extraction-test.md). It uses the
@@ -143,21 +152,26 @@ and prepares its original `visits.csv` for **chrome-visits-csv**; for a Chrome
 history case, it retains the existing active **urls** query and generic CSV mapping.
 See the [GUI SQLite extraction walkthrough](docs/gui-sqlite-extraction.md).
 
-CLI equivalent (use a new ID if it already exists):
+### Automated 10-row demo
+
+In Command Prompt, from the project root, generate the standalone demo case and
+read its submitted SQLite file with the supplied Python script. Use fresh case
+and export names when repeating the demo.
+
+To let the generator choose a case ID, omit `--case-id CASE-FIRST`. Use the case
+ID at the end of the printed path in place of `CASE-FIRST` in each following
+command. The generator rejects IDs that are already in use.
 
 ~~~cmd
-python -m synthdfbench experiment --config examples/sqlite-extraction.toml --clean-only --experiment-id EXP-SQLITE-EXTRACT-001
-~~~
-
-~~~cmd
+.venv\Scripts\python.exe -m synthdfbench generate --config examples/demo.toml --case-id CASE-FIRST
+.venv\Scripts\python.exe -m synthdfbench validate cases\CASE-FIRST
 .venv\Scripts\python.exe examples/export_demo_results.py cases/CASE-FIRST --output demo-results.csv
 .venv\Scripts\python.exe -m synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
 ~~~
 
-The export script reads the mutated SQLite database. With the default no-op
-mutation it yields 10 correct records, precision 1, recall 1, and F1 1.
-This is an integration smoke test. It does not measure the recovery ability of
-Autopsy, AXIOM, FTK, or another forensic tool.
+The unchanged case yields 10 correct records, precision 1, recall 1 and F1 1.
+This checks the framework with an actual Python demo readback. If you record
+the demonstration CSV, use `Python demo SQLite reader` as the tool name.
 
 ### First SQLite corruption experiment
 
@@ -369,7 +383,7 @@ synthdfbench validate-experiment experiments/EXP-BITFLIP-001
 synthdfbench validate cases/CASE-FIRST
 synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
 synthdfbench extract-sqlite-urls path/to/history.sqlite --output-dir results/sqlite-extractions
-synthdfbench record-run cases/CASE-FIRST --tool Autopsy --status success --results demo-results.csv --evaluate
+synthdfbench record-run cases/CASE-FIRST --tool "Python demo SQLite reader" --input-kind artifact --status success --results demo-results.csv --evaluate
 synthdfbench validate-run results/CASE-FIRST/runs/<run-ID>
 synthdfbench report-experiment experiments/EXP-BITFLIP-001 --tool Autopsy
 synthdfbench doctor

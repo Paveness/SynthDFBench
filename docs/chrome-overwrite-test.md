@@ -15,11 +15,7 @@ M001's readability, export completeness and accuracy remain unknown until tested
 **Purpose:** use matching evidence and independent answers, while keeping the
 generator's environment separate from the tool under test.
 
-Work from the repository root:
-
-~~~text
-D:\SIT\Year 3\ICT3215(DFIR)\Assignment\SynthDFBench-starter\synthdfbench
-~~~
+Work from the checkout folder containing `pyproject.toml`.
 
 If **experiments/EXP-CHROME-OVERWRITE-001** already exists, keep it and skip
 generation. In the dashboard, **Refresh & verify** discovers the saved experiment.
@@ -69,15 +65,23 @@ Another machine needs a DBSTAT-capable Python/SQLite build, this source and the
 recorded dependencies. Do not copy or replace SQLite DLLs inside the working
 environment or weaken page-discovery checks to bypass the prerequisite.
 
-With the ordinary environment activated, validate the saved pair:
+Use the same environment to validate the saved pair:
 
 ~~~cmd
-python -m synthdfbench validate-experiment experiments/EXP-CHROME-OVERWRITE-001
+.venv\Scripts\python.exe -m synthdfbench validate-experiment experiments/EXP-CHROME-OVERWRITE-001
 ~~~
 
-If it is not activated, use **.venv\Scripts\python.exe** instead of **python**.
 Validation establishes package integrity and pairing; it does not require the
 intentionally damaged database to pass SQLite integrity checks.
+
+In PowerShell, create the export and observation folders before opening Autopsy.
+Use the ID of the experiment you generated.
+
+~~~powershell
+$experimentId = 'EXP-CHROME-OVERWRITE-001'
+$autopsyResults = "results\$experimentId\autopsy"
+New-Item -ItemType Directory -Force -Path "$autopsyResults\csv", "$autopsyResults\observations" | Out-Null
+~~~
 
 ## 2. Understand what was changed
 
@@ -105,7 +109,7 @@ ZIP contains only the submitted artifact with identical bytes. ZIP is a transpor
 container, not a filesystem image. The damaged file is not queried as a gate for
 selecting or accepting this experiment.
 
-The reference-only preparation output for this exercise is:
+The original preparation retained these additional reference files:
 
 ~~~text
 results/EXP-CHROME-OVERWRITE-001/
@@ -113,16 +117,13 @@ results/EXP-CHROME-OVERWRITE-001/
     preparation-summary.json
     expected.json
     chrome-extraction-options.json
-  autopsy/
-    csv/                       # empty until genuine exports exist
-    observations/              # for your actual screenshots/logs
 ~~~
 
 The reference files are expected answers and verified preparation facts, not
 Autopsy exports, observations or scores. They stay outside submitted evidence.
-Generation alone does not create this reference scaffold; it is a separate
-preparation step for the current exercise. No CONTROL.csv, M001.csv, ToolRun,
-evaluation or report should be invented before testing.
+On a fresh checkout, use the generated case's `ground_truth.json` and
+`mutation.json` to inspect expected answers and what changed. You can evaluate
+the actual export using the tracked options file below.
 
 The original 100-record truth remains the comparison target. It does not prove
 that every overwritten value is physically recoverable. Never repair the input
@@ -236,8 +237,8 @@ Choose the recording action from the actual observation:
 
 For a usable export, choose **generic-csv** under **Evaluate this export**. Expand
 **Evaluator settings and column mapping** and use **Load an options JSON file**
-to load **results/EXP-CHROME-OVERWRITE-001/reference/chrome-extraction-options.json**
-(an exact copy of **examples/chrome-extraction-options.json**). Use the full file:
+to load the tracked [chrome-extraction-options.json](../examples/chrome-extraction-options.json)
+from the checkout's `examples/` folder.
 
 ~~~json
 {
