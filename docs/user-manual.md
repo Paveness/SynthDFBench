@@ -62,19 +62,15 @@ interpreter.
 & $basePython -m venv .venv
 ~~~
 
-**Use the supplied release wheel.** Obtain the separate
-`SynthDFBench-Member5-Delivery-20261118` delivery and its checksum files from the
-project owner. [Verify and extract the delivery](#restore-the-completed-study).
-Check the extracted `SynthDFBench/results/member5-study-20261118/handover-release/`
-for the wheel, or use the release wheel supplied separately by the owner.
-Enter its full path when prompted. The tracked study source manifest gives the
-expected SHA-256 for that specific release wheel.
+**Use the installable wheel in the checkout.** The package and its digest are
+in the [release folder](../release/README.md). Run the following from the
+repository root.
 
 ~~~powershell
-$wheel = Read-Host 'Full path to the supplied .whl file'
-$expectedHash = (Get-Content .\docs\member5-results-20261118\source-manifest.json -Raw | ConvertFrom-Json).release_wheel_sha256
+$wheel = (Resolve-Path -LiteralPath .\release\synthdfbench-0.1.0-py3-none-any.whl).Path
+$expectedHash = ((Get-Content -LiteralPath .\release\SHA256SUMS -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $wheel -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expectedHash) {
-    throw 'The supplied wheel does not match the recorded release checksum'
+    throw 'The wheel does not match the recorded SHA-256 checksum'
 }
 ~~~
 
