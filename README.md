@@ -1,6 +1,6 @@
 # SynthDFBench
 
-**[User manual](docs/user-manual.md)** · **[Completed forensic tool study](docs/member5-results-20261118/README.md)**
+**[User manual](docs/user-manual.md)** · **[Installable wheel](release/README.md)** · **[Completed forensic tool study](docs/member5-results-20261118/README.md)**
 
 A Python CLI framework for generating synthetic forensic artifacts, applying
 controlled mutations, recording forensic-tool attempts and comparing their results.
