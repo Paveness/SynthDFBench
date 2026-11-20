@@ -92,8 +92,10 @@ Install the chosen wheel and its dependencies. First-time setup can require
 internet access to download dependencies.
 
 ~~~powershell
-.\.venv\Scripts\python.exe -m pip install -c .\constraints.txt ($wheel + '[dev,member3]')
+.\.venv\Scripts\python.exe -m pip install -c .\constraints.txt ($wheel + '[dev,member3,analysis]')
 ~~~
+
+The `analysis` extra supplies Matplotlib for saved-study severity plots.
 
 ### Check the environment and open the dashboard
 
