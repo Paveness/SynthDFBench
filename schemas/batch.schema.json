@@ -1,0 +1,165 @@
+{
+  "$defs": {
+    "BatchEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "seed": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed",
+        "path",
+        "manifest_sha256"
+      ],
+      "title": "BatchEntry",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "PluginSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PluginSelection",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "image_builder": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "mutator": {
+          "$ref": "#/$defs/PluginSelection"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 12345,
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "severity": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Severity",
+          "type": "number"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "batch_id": {
+      "pattern": "^BATCH-[A-Z0-9][A-Z0-9_-]{0,30}$",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "config": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "experiments": {
+      "items": {
+        "$ref": "#/$defs/BatchEntry"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Experiments",
+      "type": "array"
+    },
+    "mode": {
+      "default": "corruption",
+      "enum": [
+        "corruption",
+        "extraction"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "maximum": 9223372036854775807,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Seeds",
+      "type": "array"
+    },
+    "severities": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Severities",
+      "type": "array"
+    },
+    "tool_status": {
+      "const": "not_run",
+      "default": "not_run",
+      "title": "Tool Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "batch_id",
+    "created_at",
+    "config",
+    "seeds",
+    "severities",
+    "experiments"
+  ],
+  "title": "BatchManifest",
+  "type": "object"
+}

@@ -64,6 +64,29 @@ def parser() -> argparse.ArgumentParser:
     experiment.add_argument("--mutator")
     experiment.add_argument("--image-builder")
     experiment.add_argument("--records", type=int, help="Record count for the selected SQLite generator")
+    batch = commands.add_parser("batch", help="Atomically generate matching experiments across deterministic seeds")
+    batch.add_argument("--config", type=Path)
+    batch.add_argument("--output-dir", type=Path, default=Path("batches"))
+    batch.add_argument("--batch-id")
+    batch.add_argument("--seeds", type=int, nargs="+", required=True)
+    batch_kind = batch.add_mutually_exclusive_group(required=True)
+    batch_kind.add_argument("--clean-only", action="store_true")
+    batch_kind.add_argument("--severities", type=float, nargs="+")
+    for name in ("generator", "mutator", "image-builder"):
+        batch.add_argument("--" + name)
+    batch.add_argument("--records", type=int)
+    validate_batch_cmd = commands.add_parser("validate-batch", help="Verify every experiment and seed link in a saved batch")
+    validate_batch_cmd.add_argument("batch_dir", type=Path)
+    catalog = commands.add_parser("catalog-build", help="Build a new derived SQLite metadata snapshot from validated source records")
+    catalog.add_argument("experiment_dirs", type=Path, nargs="+")
+    catalog.add_argument("--results-root", type=Path, default=Path("results"))
+    catalog.add_argument("--output-dir", type=Path, required=True, help="Fresh snapshot directory, outside source experiment/result folders")
+    catalog_list = commands.add_parser("catalog-list", help="List metadata from a verified catalog snapshot as JSON")
+    catalog_list.add_argument("catalog_dir", type=Path)
+    catalog_list.add_argument("--table", choices=("experiments", "cases", "runs", "reports"), default="experiments")
+    catalog_list.add_argument("--experiment-id")
+    catalog_summary = commands.add_parser("catalog-summary", help="Summarize verified catalog snapshot counts as JSON")
+    catalog_summary.add_argument("catalog_dir", type=Path)
     validate_experiment_cmd = commands.add_parser(
         "validate-experiment", help="Verify matching inputs, linked cases and all hashes",
     )
@@ -204,6 +227,26 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "validate-experiment":
             validate_experiment(args.experiment_dir)
             print(f"Verified matching experiment {args.experiment_dir.resolve()}")
+        elif args.command == "batch":
+            from .batches import generate_batch
+            settings = load_config(args.config, {key: getattr(args, key) for key in
+                                                 ("generator", "mutator", "image_builder", "records")})
+            print(generate_batch(settings.run, args.output_dir, seeds=args.seeds,
+                severities=args.severities or [], batch_id=args.batch_id,
+                mode="extraction" if args.clean_only else "corruption"))
+        elif args.command == "validate-batch":
+            from .batches import validate_batch
+            saved = validate_batch(args.batch_dir)
+            print(f"Verified {saved.batch_id}: {len(saved.experiments)} experiments")
+        elif args.command == "catalog-build":
+            from .catalog import build_catalog
+            print(build_catalog(args.experiment_dirs, results_root=args.results_root, output_dir=args.output_dir))
+        elif args.command == "catalog-list":
+            from .catalog import list_catalog
+            print(json.dumps(list_catalog(args.catalog_dir, table=args.table, experiment_id=args.experiment_id), indent=2))
+        elif args.command == "catalog-summary":
+            from .catalog import summarize_catalog
+            print(json.dumps(summarize_catalog(args.catalog_dir), indent=2))
         elif args.command == "evaluate":
             result = evaluate_case(
                 args.case_dir, args.results,

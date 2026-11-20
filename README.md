@@ -1,16 +1,18 @@
 # SynthDFBench
 
-**[User manual](docs/user-manual.md)** · **[Completed forensic tool study](docs/member5-results-20261118/README.md)**
+**[User manual](docs/user-manual.md)** · **[Installable wheel](release/README.md)** · **[Evaluation results](docs/member5-results-20261118/README.md)** · **[Project guide](docs/project-guide.md)**
 
-A Python CLI framework for generating synthetic forensic artifacts, applying
-controlled mutations, recording forensic-tool attempts and comparing their results.
-It currently includes SQLite demo cases, matching control/corrupted experiments,
-CSV evaluation, a defined clean SQLite extraction test, manual tool-run records, combined experiment reports and a local
-browser dashboard. Optional FAT16 filesystem images and verified case reproduction
-use the same plugin and case contracts.
+SynthDFBench generates synthetic SQLite evidence, applies controlled damage, and
+compares forensic exports with independently recorded answers. Its CLI and local
+dashboard share the same generation, validation, recording and reporting services.
+Profiles include Chrome URLs, visits and downloads, Android SMS, and paired
+SQLite databases and write-ahead logs. Evidence can be packaged as ZIP or raw
+FAT16, verified by SHA-256 and reproduced from its saved recipe.
 
-The project is at the integration MVP stage. Its demo schema and mutations support
-framework development; they are not a general forensic recovery benchmark.
+The completed comparison used 18 FAT16 images and two examination methods.
+It records 28 scored successes and eight failures across 36 attempts.
+The study measures active-row extraction and field fidelity under its declared
+conditions. See the [results and limitations](docs/member5-outcomes.md).
 
 Member 5 workflows now include [consolidated study analysis](docs/member5-analysis.md),
 [recording actual Autopsy exports](docs/member5-autopsy-recording.md), and
@@ -386,12 +388,16 @@ synthdfbench generate --config examples/demo.toml
 synthdfbench generate --seed 42 --records 100 --output-dir cases
 synthdfbench experiment --config examples/sqlite-demo-title-bitflip.toml --severities 0.1 0.2
 synthdfbench validate-experiment experiments/EXP-BITFLIP-001
+synthdfbench batch --config examples/sqlite-demo-title-bitflip.toml --seeds 11 22 --severities 0.1 0.4 --batch-id BATCH-DEMO
+synthdfbench validate-batch batches/BATCH-DEMO
 synthdfbench validate cases/CASE-FIRST
 synthdfbench evaluate cases/CASE-FIRST --results demo-results.csv
 synthdfbench extract-sqlite-urls path/to/history.sqlite --output-dir results/sqlite-extractions
 synthdfbench record-run cases/CASE-FIRST --tool "Python demo SQLite reader" --input-kind artifact --status success --results demo-results.csv --evaluate
 synthdfbench validate-run results/CASE-FIRST/runs/<run-ID>
 synthdfbench report-experiment experiments/EXP-BITFLIP-001 --tool Autopsy
+synthdfbench catalog-build experiments/EXP-BITFLIP-001 --results-root results --output-dir results/catalogs/CATALOG-DEMO
+synthdfbench catalog-summary results/catalogs/CATALOG-DEMO
 synthdfbench doctor
 synthdfbench doctor --require-dbstat
 synthdfbench reproduce cases/CASE-FIRST --output-dir cases
@@ -438,7 +444,7 @@ plugin's options. The manifest records effective options, including defaults.
 - A GUI report form with recorded-tool selection, automatic report IDs,
   background generation, preserved snapshots and immediate report viewing.
 - Regression tests using unittest and pytest; the dev extra includes pytest.
-- A CI workflow template for Windows/Linux and Python 3.11, 3.12, and 3.13.
+- CI on Windows/Linux and Python 3.11, 3.12, and 3.13.
 
 ## Current scope
 
@@ -458,19 +464,16 @@ a raw disk image, filesystem image, or E01 implementation. The optional
 [image construction and limits](docs/fat16-image.md).
 The **demo-csv** evaluator expects normalized CSV, not an Autopsy-native export.
 
-Each is a replaceable integration example for the relevant teammate.
-The experiment runner currently handles one seed, one generator, one mutator and
-one builder per invocation, varying severity. It reuses case generation and
-rejects generators that produce different starting evidence for the same settings.
-No FastAPI server, database service, Docker dependency or general external-tool runner
-is included. The **reproduce** command replays a saved recipe into a fresh case and
-publishes only after actual artifact/evidence hashes and semantic truth agree. The bounded **extract-sqlite-urls** command
-performs only its documented ordinary active-table query; Autopsy remains manual.
-Member 5's `report-robustness` aggregates recorded
-results across compatible experiments/seeds; experiment generation remains one
-seed per invocation. Native Autopsy header support is limited to a single English
-web-history table, with explicit field/timestamp settings; real export validation
-is still required.
+Each experiment holds one generator, mutator, image builder and seed fixed
+while varying severity. A [batch](docs/batch.md) groups experiments across seeds.
+The [SQLite catalog](docs/catalog.md) indexes validated saved records for offline
+queries. Cases, observations and reports retain their original file contracts.
+The **reproduce** command verifies actual artifact/evidence hashes and semantic
+truth before publishing a fresh case. **extract-sqlite-urls** performs an ordinary
+active-table query, and Autopsy runs through its normal user interface.
+`report-robustness` aggregates compatible experiments and keeps documented
+execution failures separate from scores. Generic CSV mappings specify fields and
+timestamp conventions for each tested export format.
 
 Repeat runs with the same effective settings produce matching demo evidence
 bytes in the same tested environment. Case IDs, timestamps, logs, and manifests

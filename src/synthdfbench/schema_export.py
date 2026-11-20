@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from .config import Settings
+from .batches import BatchManifest
 from .correction_models import RunAttributionCorrection
 from .experiment_models import ExperimentManifest
 from .models import EvaluationReport, GroundTruth, Manifest, MutationLog
@@ -11,6 +12,7 @@ from .tool_run_models import ToolRun
 from .wal_models import WalExpectedResults
 
 SCHEMAS = {
+    "batch": BatchManifest,
     "config": Settings, "manifest": Manifest, "ground_truth": GroundTruth,
     "mutation": MutationLog, "evaluation": EvaluationReport, "experiment": ExperimentManifest,
     "expected_results": WalExpectedResults,

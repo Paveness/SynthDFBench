@@ -62,19 +62,20 @@ interpreter.
 & $basePython -m venv .venv
 ~~~
 
-**Use the supplied release wheel.** Obtain the separate
-`SynthDFBench-Member5-Delivery-20261118` delivery and its checksum files from the
-project owner. [Verify and extract the delivery](#restore-the-completed-study).
-Check the extracted `SynthDFBench/results/member5-study-20261118/handover-release/`
-for the wheel, or use the release wheel supplied separately by the owner.
-Enter its full path when prompted. The tracked study source manifest gives the
-expected SHA-256 for that specific release wheel.
+**Use this checkout's release wheel.** The current application package and its
+matching checksum are in [release/](../release/README.md). Verify that exact
+wheel before installing it. The dated Member 5 delivery preserves its original
+wheel and checksum as historical reproduction evidence.
 
 ~~~powershell
-$wheel = Read-Host 'Full path to the supplied .whl file'
-$expectedHash = (Get-Content .\docs\member5-results-20261118\source-manifest.json -Raw | ConvertFrom-Json).release_wheel_sha256
+$wheel = (Resolve-Path -LiteralPath .\release\synthdfbench-0.1.0-py3-none-any.whl -ErrorAction Stop).Path
+$checksumLines = @(Get-Content -LiteralPath .\release\SHA256SUMS -ErrorAction Stop | Where-Object {
+    $_ -match '^[0-9a-fA-F]{64}\s+\*?synthdfbench-0\.1\.0-py3-none-any\.whl$'
+})
+if ($checksumLines.Count -ne 1) { throw 'Expected one matching release checksum' }
+$expectedHash = ($checksumLines[0] -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $wheel -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expectedHash) {
-    throw 'The supplied wheel does not match the recorded release checksum'
+    throw 'The wheel does not match release/SHA256SUMS'
 }
 ~~~
 
@@ -298,6 +299,23 @@ The `SynthDFBench/` subfolder contains the saved source, experiments and results
 Recreate its environment with the setup above and verify the restored
 experiments before reading their reports. If an `Autopsy-cases/` folder is
 present, relink the saved image paths in Autopsy when they differ.
+
+From your **current checkout** and installed environment, verify the restored
+study with local path overrides supplied automatically:
+
+~~~powershell
+.\.venv\Scripts\python.exe .\scripts\verify_restored_study.py (Join-Path $restoreRoot 'SynthDFBench')
+~~~
+
+The verifier checks the 18 saved cases, 36 archived observations, hashes,
+evaluations and coverage using the extracted case/experiment paths. Original
+absolute paths remain provenance; records and exports are unchanged. This is
+integrity/linkage verification, without rerunning an external tool. To verify
+one relocated recording directly, use the existing overrides:
+
+~~~powershell
+.\.venv\Scripts\python.exe -m synthdfbench validate-run path/to/restored/run --case-dir path/to/restored/case --experiment-dir path/to/restored/experiment
+~~~
 
 ## Troubleshooting
 
