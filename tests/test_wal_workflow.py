@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from synthdfbench.config import Settings
+from synthdfbench.doctor import runtime_status
 from synthdfbench.errors import SynthDFBenchError
 from synthdfbench.evaluation import evaluate_case
 from synthdfbench.experiments import generate_experiment, validate_experiment
@@ -255,39 +256,59 @@ class WalWorkflowTests(unittest.TestCase):
         self.assertFalse((output / "CASE-WAL-ROUNDED-ZERO").exists())
 
     def test_cli_generates_and_validates_wal_under_uri_sensitive_paths(self):
+        # Both generators can exercise SQLite paths using transaction truncation.
+        for recipe, mutator in (
+            ("sqlite-wal", "sqlite-wal-tail-truncate"),
+            ("chrome-wal", "member3-wal-tail-truncation"),
+        ):
+            with self.subTest(recipe=recipe):
+                self._assert_cli_wal_path(recipe, mutator)
+
+    def test_cli_wal_payload_overwrite_under_uri_sensitive_paths(self):
+        status = runtime_status()
+        if not (status["sqlite_dbstat"] and status["sqlite_deserialize"]):
+            self.skipTest("WAL payload overwrite requires working SQLite DBSTAT and deserialize")
+        self._assert_cli_wal_path("chrome-wal", "member3-wal-payload-overwrite")
+
+    def _assert_cli_wal_path(self, recipe: str, mutator: str) -> None:
         examples = Path(__file__).resolve().parents[1] / "examples"
         before = set(self.root.iterdir())
-        special = self.root / "uri #%25 paths"
-        special.mkdir()
-        scratch = special / "scratch"
-        scratch.mkdir()
-        output = special / "output"
-        env = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
-        for name in ("sqlite-wal", "chrome-wal"):
-            with self.subTest(config=name):
-                experiment_id = f"EXP-{name.upper()}"
-                result = subprocess.run(
-                    [sys.executable, "-m", "synthdfbench", "experiment",
-                     "--config", str(examples / f"{name}.toml"), "--output-dir", str(output),
-                     "--experiment-id", experiment_id, "--severities", "0.5"],
-                    cwd=special, env=env, capture_output=True, text=True, timeout=60,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                experiment = output / experiment_id
-                self.assertEqual(Path(result.stdout.strip()), experiment)
-                validation = subprocess.run(
-                    [sys.executable, "-m", "synthdfbench", "validate-experiment", str(experiment)],
-                    cwd=special, env=env, capture_output=True, text=True, timeout=30,
-                )
-                self.assertEqual(validation.returncode, 0, validation.stderr)
-                manifest = validate_experiment(experiment)
-                self.assertEqual(len(manifest.cases), 2)
-                for item in manifest.cases:
-                    case = experiment / item.case_path
-                    self.assertTrue(any(path.endswith("-wal") for path in validate_case(case).clean.files))
-                self.assertEqual(list(scratch.iterdir()), [])
-                self.assertEqual(set(special.iterdir()), {scratch, output})
-                self.assertEqual(set(self.root.iterdir()), before | {special})
+        with tempfile.TemporaryDirectory(prefix="uri #%25 ", dir=self.root) as folder:
+            special = Path(folder)
+            scratch = special / "scratch"
+            scratch.mkdir()
+            output = special / "output"
+            env = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
+            experiment_id = "EXP-WAL-PATH"
+            result = subprocess.run(
+                [sys.executable, "-m", "synthdfbench", "experiment",
+                 "--config", str(examples / f"{recipe}.toml"), "--mutator", mutator,
+                 "--output-dir", str(output), "--experiment-id", experiment_id, "--severities", "0.5"],
+                cwd=special, env=env, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            experiment = output / experiment_id
+            self.assertEqual(Path(result.stdout.strip()), experiment)
+            validation = subprocess.run(
+                [sys.executable, "-m", "synthdfbench", "validate-experiment", str(experiment)],
+                cwd=special, env=env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(validation.returncode, 0, validation.stderr)
+            manifest = validate_experiment(experiment)
+            self.assertEqual(manifest.plugins.mutator.name, mutator)
+            self.assertEqual([item.role for item in manifest.cases], ["control", "corrupted"])
+            for item in manifest.cases:
+                case = experiment / item.case_path
+                case_manifest = validate_case(case)
+                clean_wal = case_manifest.clean.primary + "-wal"
+                mutated_wal = case_manifest.mutated.primary + "-wal"
+                self.assertIn(clean_wal, case_manifest.clean.files)
+                self.assertIn(mutated_wal, case_manifest.mutated.files)
+                wal_unchanged = sha256(case / clean_wal) == sha256(case / mutated_wal)
+                self.assertEqual(wal_unchanged, item.role == "control", item.case_id)
+            self.assertEqual(list(scratch.iterdir()), [])
+            self.assertEqual(set(special.iterdir()), {scratch, output})
+            self.assertEqual(set(self.root.iterdir()), before | {special})
 
     def test_rehashed_wrong_expectation_task_ledger_count_case_or_digest_is_rejected(self):
         tamperers = (
