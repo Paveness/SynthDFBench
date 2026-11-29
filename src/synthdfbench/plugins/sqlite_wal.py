@@ -60,19 +60,15 @@ class SQLiteChromeWALGenerator(Generator):
         options = self.options_model.model_validate(options.model_dump())
         try:
             from ..contrib.member3.generators.sqlite.generator import generate
-            from ..contrib.member3.generators.sqlite.wal_fixture import create_fixture
         except ModuleNotFoundError as exc:
             if exc.name != "faker":
                 raise
             raise SynthDFBenchError("sqlite-chrome-wal requires the optional member3 dependency") from exc
-        if any(character in str(ctx.work_dir) for character in ("#", "?", "%")):
-            raise SynthDFBenchError("WAL fixture scratch path cannot contain #, ? or %; choose a different output directory")
         with tempfile.TemporaryDirectory(prefix="synthdfbench-wal-generate-", dir=ctx.work_dir) as directory:
             scratch = Path(directory)
             generated = generate("chrome-history", options.records, ctx.seed, str(scratch / "baseline"))
             fixture_dir = scratch / "fixture"
-            # Member 3 uses SQLite file: URIs; # in the default temp path is
-            # interpreted as a fragment. Only this child gets an owned safe temp.
+            # Keep the child's temporary SQLite files inside the owned scratch folder.
             environment = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
             bootstrap = "import sys; from synthdfbench.contrib.member3.generators.sqlite.wal_fixture import create_fixture; create_fixture(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]))"
             try:

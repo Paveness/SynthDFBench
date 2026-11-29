@@ -251,8 +251,9 @@ archived raw bytes.
 
 **Purpose:** distinguish extraction accuracy from tool execution and input checks.
 
-A derived-value pass requires all 12 unique records with all declared values correct:
-TP=12, FP=0, FN=0, precision=recall=F1=1. Row order does not matter.
+A pass on the raw CSV or its normalized derivative requires all 12 unique
+records with all declared values correct. That means TP=12, FP=0, FN=0 and
+precision=recall=F1=1. Row order does not matter.
 
 - Missing one row: TP11, FP0, FN1.
 - One changed field in one record: TP11, FP1, FN1 under this exact-record policy.
@@ -263,6 +264,11 @@ TP=12, FP=0, FN=0, precision=recall=F1=1. Row order does not matter.
 Open **Evaluation diagnostics** to inspect missing, extra and mismatched records.
 Check input path, selected table, raw file encoding and export process before
 describing a failure as a tool defect. Do not silently replace an earlier attempt.
+
+`sqlite-extraction-csv` 1.0.1 checks CSV quoting before comparing fields. Quotation
+marks inside a value must appear as doubled quotes within a quoted field. The
+same check applies when attaching a precomputed fixed-task evaluation to a new
+run. A saved 1.0.0 pass establishes field agreement under the older CSV parser.
 
 A raw strict-CSV pass supports only this claim: *this Autopsy version, settings
 and manual SQLite-viewer procedure produced a valid export preserving these 12

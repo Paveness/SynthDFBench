@@ -107,13 +107,13 @@ integration record reports that all 264 supplied archive-manifest entries, all
 archive audit. That historical audit does not establish that every recorded
 source file is present in the current checkout.
 
-The only source transformations are internal absolute import paths and the one
-unittest mock target, prefixed with `synthdfbench.contrib.member3`, plus package
-`__init__.py` files. Algorithms and validation rules are preserved. Both archives
+The original import changed internal absolute import paths and the one
+unittest mock target to use the `synthdfbench.contrib.member3` prefix and added
+package `__init__.py` files. Both archives
 contain identical copies of the shared generator, semantic-truth and standalone
 verification source. No duplicate copy of those modules was imported.
 
-### Preserve the recorded verifier bytes
+### Verifier line endings and path handling
 
 The source check on 1 November 2026 found that Git's default LF conversion had
 normalized `test_scripts/verify_ground_truth.py`. Restoring CRLF line endings,
@@ -123,10 +123,12 @@ Removing the documented package prefix from that restored file also reproduces
 the recorded original-source SHA-256. The discrepancy was line-ending
 normalization; the Python algorithm was unchanged.
 
-The exact verifier path has a `-text !eol` exception in `.gitattributes` so its
-recorded bytes survive Git staging, checkout and source archives. The default LF
-policy remains in place for other text files. The provenance hashes and source
-assertions are unchanged.
+The exact verifier path has a `-text !eol` exception in `.gitattributes` to
+preserve its CRLF line endings and lack of a final newline. The verifier now
+uses a percent-encoded absolute SQLite URI so WAL ground-truth checks work when
+folder names contain characters such as `#` or `%`. Its read-only mode and
+comparison rules are unchanged. `PROVENANCE.json` records the original archive
+hash, the prior imported hash and the current verifier hash.
 
 ### Restored contributed utilities
 
@@ -141,9 +143,8 @@ Paths are relative to `src/synthdfbench/contrib/member3/`. Recovery copies were
 selected from the repository's existing `codex/complete-working-mvp` commit
 `74c7a66831e763e1a4337bcbb0de8d80d23498ac`; all four exactly match their already
 recorded `imported_sha256` values. The original extracted Member 3 handoff also
-matches the recorded source sizes/hashes. Only the previously documented import
-prefix distinguishes original and integrated source. `PROVENANCE.json` and its
-expected hashes remain unchanged. All 27 imported entries are present.
+matches the recorded source sizes/hashes. The restored utilities match the
+recorded imported hashes. All 27 imported entries are present.
 
 The root-generated-output rules in `.gitignore` are anchored to `/cases/`,
 `/experiments/`, `/demo-output/` and `/results/`, allowing nested contributed

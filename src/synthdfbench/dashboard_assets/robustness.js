@@ -34,7 +34,10 @@
   function preview() {
     const choices = selected(), tool = $("robustness-tool").value.toLowerCase();
     const totals = choices.map(item => tool ? item.tools.find(t => t.name.toLowerCase() === tool) : item);
-    const seeds = [...new Set(choices.map(item => item.seed))].sort((a, b) => a - b);
+    // Seed strings are canonical nonnegative integers, so length gives decimal order.
+    const seeds = [...new Set(choices.map(item => String(item.seed)))].sort(
+      (a, b) => a.length - b.length || a.localeCompare(b)
+    );
     $("robustness-preview").textContent = `${choices.length} experiments · ${choices.reduce((n, item) => n + item.case_count, 0)} unique cases · ${totals.reduce((n, item) => n + (item?.attempts || 0), 0)} recordings · ${totals.reduce((n, item) => n + (item?.scored || 0), 0)} scored. Seeds: ${seeds.join(", ") || "none selected"}. ${problem() || "Counts will be verified again when generating."}`;
     $("robustness-destination").textContent = context ? `${context.output_directory} / ${$("robustness-id").value.trim() || "<automatic report ID>"}` : "";
     $("submit-robustness").disabled = busy || !context || Boolean(problem());

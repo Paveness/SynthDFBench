@@ -13,6 +13,7 @@ https://github.com/sleuthkit/autopsy/blob/develop/Core/src/org/sleuthkit/autopsy
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -85,14 +86,50 @@ class CSVTable:
     rows: list[tuple[int, dict[str, str]]]
 
 
+def _strict_quote_lines(lines: Iterable[str], delimiter: str) -> Iterator[str]:
+    """Check CSV quoting across line boundaries before passing text to csv.reader."""
+    field_start, unquoted, quoted, after_quote = range(4)
+    state = field_start
+    line_number = 0
+    for line_number, line in enumerate(lines, start=1):
+        for character in line:
+            if state == quoted:
+                if character == '"':
+                    state = after_quote
+            elif character == delimiter or character in "\r\n":
+                state = field_start
+            elif character == '"':
+                if state == unquoted:
+                    raise SynthDFBenchError(f"malformed CSV quote in an unquoted field at line {line_number}")
+                state = quoted
+            elif state == after_quote:
+                raise SynthDFBenchError(f"malformed CSV text after a closing quote at line {line_number}")
+            else:
+                state = unquoted
+        yield line
+    if state == quoted:
+        raise SynthDFBenchError(f"malformed CSV unterminated quoted field near line {line_number}")
+
+
+def validate_csv_quotes(path: Path) -> None:
+    """Check the quote grammar of an attached UTF-8 comma-separated export."""
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            for _ in _strict_quote_lines(stream, ","):
+                pass
+    except UnicodeError as exc:
+        raise SynthDFBenchError(f"malformed CSV: {exc}") from exc
+
+
 def read_csv(
     path: Path, required_fields: list[str], options: CSVAdapterOptions,
-    *, aliases: dict[str, tuple[str, ...]] | None = None,
+    *, aliases: dict[str, tuple[str, ...]] | None = None, strict_quotes: bool = False,
 ) -> CSVTable:
     """Read every row or fail. Blank physical rows and width mismatches fail too."""
     try:
         with path.open("r", encoding="utf-8-sig", newline="") as stream:
-            reader = csv.reader(stream, delimiter=options.delimiter, strict=True)
+            lines = _strict_quote_lines(stream, options.delimiter) if strict_quotes else stream
+            reader = csv.reader(lines, delimiter=options.delimiter, strict=True)
             headers = next(reader, None)
             if not headers or any(not name or "\x00" in name for name in headers):
                 raise SynthDFBenchError("CSV requires nonempty, unique headers")

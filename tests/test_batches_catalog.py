@@ -12,6 +12,7 @@ from synthdfbench.batches import generate_batch, validate_batch
 from synthdfbench.cli import main
 from synthdfbench.corrections import correct_run_attribution
 from synthdfbench.errors import SynthDFBenchError
+from synthdfbench.experiments import generate_experiment
 from synthdfbench.models import PluginSelection, RunConfig
 from synthdfbench.reports import generate_experiment_report
 from synthdfbench.schema_export import schema_for
@@ -74,9 +75,11 @@ def test_clean_batch_and_manifest_tampering(tmp_path):
 
 @pytest.fixture
 def sources(tmp_path):
-    output = generate_batch(recipe(), tmp_path / "batches", seeds=[11, 22], severities=[0.2], batch_id="BATCH-CATALOG")
-    saved = validate_batch(output)
-    experiments = [output / item.path for item in saved.experiments]
+    experiments = [
+        generate_experiment(recipe().model_copy(update={"seed": seed}), tmp_path / "experiments",
+                            severities=[0.2], experiment_id=f"EXP-CATALOG-{seed}")
+        for seed in (11, 22)
+    ]
     results = tmp_path / "results"
     tool = ToolDetails(name="Synthetic catalog fixture", version="1", settings={})
     runs = []
@@ -110,9 +113,13 @@ def sources(tmp_path):
 def test_catalog_indexes_validated_corrected_records_once_and_preserves_null_metrics(sources, tmp_path, capsys):
     experiments, results, runs = sources
     original_hashes = [sha256(path / "run.json") for path in runs]
+    (results / "reports").mkdir()
     output = catalog.build_catalog(experiments, results_root=results, output_dir=tmp_path / "catalog")
     summary = catalog.summarize_catalog(output)
     assert summary["counts"] == {"experiments": 2, "cases": 4, "runs": 2, "reports": 1}
+    assert summary["source_coverage"] == {
+        "results_root": str(results), "experiments_without_results_directory": [],
+    }
     assert summary["scored_runs"] == summary["corrected_attempts"] == 1
     records = catalog.list_catalog(output, table="runs")
     assert len(records) == 2 and {row["run_id"] for row in records} == {"RUN-SAME"}
@@ -129,6 +136,75 @@ def test_catalog_indexes_validated_corrected_records_once_and_preserves_null_met
     assert len(json.loads(capsys.readouterr().out)) == 1
     assert main(["catalog-summary", str(output)]) == 0
     assert json.loads(capsys.readouterr().out)["counts"]["runs"] == 2
+
+
+@pytest.mark.parametrize("location", [
+    "missing", "file", "experiment-result", "empty-experiment-result", "runs", "reports",
+    "project", "experiments",
+])
+def test_catalog_cli_rejects_explicit_invalid_results_roots(sources, tmp_path, capsys, location):
+    experiments, results, runs = sources
+    file_path = tmp_path / "plain-file"
+    file_path.write_text("Synthetic file, not a results directory.", encoding="utf-8")
+    empty_experiment_result = tmp_path / "no-attempts" / experiments[0].name
+    empty_experiment_result.mkdir(parents=True)
+    paths = {
+        "missing": tmp_path / "missing-results",
+        "empty-experiment-result": empty_experiment_result,
+        "file": file_path,
+        "experiment-result": results / experiments[0].name,
+        "runs": runs[0].parent,
+        "reports": results / experiments[0].name / "reports",
+        "project": tmp_path,
+        "experiments": experiments[0].parent,
+    }
+    output = tmp_path / "invalid-catalog"
+    assert main(["catalog-build", str(experiments[0]), "--results-root", str(paths[location]),
+                 "--output-dir", str(output)]) == 1
+    diagnostic = capsys.readouterr().err.lower()
+    assert "results root" in diagnostic
+    if location == "project":
+        assert str(results).lower() in diagnostic
+    assert not output.exists()
+
+
+def test_catalog_cli_accepts_genuinely_untested_experiment(tmp_path, monkeypatch, capsys):
+    experiment = generate_experiment(recipe(), tmp_path / "experiments", severities=[0.2],
+                                     experiment_id="EXP-UNTESTED")
+    monkeypatch.chdir(tmp_path)
+    empty_results = tmp_path / "custom-empty-results"
+    empty_results.mkdir()
+    for results, results_args in [
+        (tmp_path / "results", []), (empty_results, ["--results-root", str(empty_results)]),
+    ]:
+        output = tmp_path / f"catalog-{results.name}"
+        assert main(["catalog-build", str(experiment), "--output-dir", str(output), *results_args]) == 0
+        cli = capsys.readouterr()
+        assert Path(cli.out.strip()) == output
+        assert "no results directory" in cli.err.lower() and experiment.name in cli.err
+        summary = catalog.summarize_catalog(output)
+        assert summary["counts"] == {"experiments": 1, "cases": 2, "runs": 0, "reports": 0}
+        assert summary["source_coverage"] == {
+            "results_root": str(results), "experiments_without_results_directory": [experiment.name],
+        }
+        manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["source_coverage"] == summary["source_coverage"]
+
+
+def test_catalog_accepts_valid_results_next_to_a_renamed_input_folder(tmp_path):
+    shared = tmp_path / "shared"
+    created = generate_experiment(recipe(), shared, severities=[0.2], experiment_id="EXP-PORTABLE")
+    experiment = created.rename(shared / "renamed-input")
+    case = experiment / "cases/CASE-PORTABLE-CONTROL"
+    record_tool_run(
+        case, RunObservation(tool=ToolDetails(name="Synthetic reader"), status="failed",
+                             error="Synthetic failed attempt"),
+        output_dir=shared / created.name / "runs", run_id="RUN-SYNTHETIC",
+    )
+    snapshot = catalog.build_catalog([experiment], results_root=shared, output_dir=tmp_path / "catalog")
+    summary = catalog.summarize_catalog(snapshot)
+    assert summary["counts"] == {"experiments": 1, "cases": 2, "runs": 1, "reports": 0}
+    assert summary["source_coverage"]["experiments_without_results_directory"] == []
 
 
 def test_catalog_source_and_snapshot_tampering_are_rejected(sources, tmp_path):

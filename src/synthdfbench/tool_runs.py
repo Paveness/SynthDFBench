@@ -205,6 +205,13 @@ def record_tool_run(
         for item in [results, evaluation, *captured_attachments]:
             if item is not None:
                 _capture(root, item)
+        if evaluation is not None:
+            from .adapters.csv_adapter import validate_csv_quotes
+            from .plugins.sqlite_extraction import EVALUATOR as EXTRACTION_EVALUATOR
+            captured_report = read_model(root / evaluation.path, EvaluationReport)
+            if captured_report.evaluator.name == EXTRACTION_EVALUATOR:
+                assert results is not None
+                validate_csv_quotes(root / results.path)
         processing = None
         evaluation_results = results
         if normalization is not None:

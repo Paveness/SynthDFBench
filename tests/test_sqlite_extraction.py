@@ -21,7 +21,7 @@ from synthdfbench.plugins.sqlite_extraction import COLUMNS, ROWS, TABLE, expecte
 from synthdfbench.reports import generate_experiment_report
 from synthdfbench.storage import read_model, sha256
 from synthdfbench.tool_run_models import RunObservation, ToolDetails
-from synthdfbench.tool_runs import record_tool_run
+from synthdfbench.tool_runs import record_tool_run, validate_tool_run
 from test_dashboard_creation import recipe, wait_done
 
 
@@ -83,6 +83,58 @@ class SQLiteExtractionTests(unittest.TestCase):
         self.assertEqual(report.metrics.f1, 1)
         self.assertEqual(report.diagnostics["extraction_test"]["outcome"], "pass")
         self.assertEqual(before, (sha256(self.database), sha256(export), sha256(self.case / "ground_truth.json")))
+
+    def test_bare_quotes_in_an_unquoted_title_are_rejected(self):
+        export = self.export()
+        correct = b'"He said ""hello"""'
+        raw = export.read_bytes()
+        self.assertEqual(raw.count(correct), 1)
+        malformed = raw.replace(correct, b'He said "hello"')
+        export.write_bytes(malformed)
+
+        # Python's strict reader gives the same field value for this invalid serialization.
+        with export.open(encoding="utf-8", newline="") as stream:
+            self.assertEqual(list(csv.reader(stream, strict=True))[3][2], ROWS[2][2])
+        with self.assertRaisesRegex(SynthDFBenchError, r"CSV.*line 4"):
+            self.evaluate(export)
+        self.assertEqual(export.read_bytes(), malformed)
+
+    def test_new_attachment_validates_raw_csv_even_with_legacy_evaluation(self):
+        export = self.export()
+        score = self.evaluate(export).model_dump(mode="json")
+        score["evaluator"]["version"] = "1.0.0"
+        score["matching_policy"] = "Synthetic legacy fixed-fixture evaluation."
+        prior = self.root / "synthetic-legacy-evaluation.json"
+        prior.write_text(json.dumps(score), encoding="utf-8")
+        out = self.root / "results/EXP-EXTRACT/runs"
+        observation = RunObservation(
+            tool=ToolDetails(name="Synthetic test reader", version="1", settings={}),
+            status="success", notes="Synthetic fixed-fixture export.",
+        )
+
+        run = record_tool_run(self.case, observation, results_path=export, evaluation_path=prior,
+                              run_id="RUN-VALID-LEGACY", output_dir=out)
+        self.assertEqual(validate_tool_run(run).metrics.true_positives, 12)
+
+        malformed = export.read_bytes().replace(b'"He said ""hello"""', b'He said "hello"')
+        export.write_bytes(malformed)
+        score["results_sha256"] = sha256(export)
+        prior.write_text(json.dumps(score), encoding="utf-8")
+        with self.assertRaisesRegex(SynthDFBenchError, r"CSV.*line 4"):
+            record_tool_run(self.case, observation, results_path=export, evaluation_path=prior,
+                            run_id="RUN-MALFORMED-LEGACY", output_dir=out)
+        self.assertFalse((out / "RUN-MALFORMED-LEGACY").exists())
+        self.assertEqual(export.read_bytes(), malformed)
+        self.assertEqual(validate_tool_run(run).metrics.true_positives, 12)
+
+    def test_valid_quotes_unicode_and_multiline_extra_column_pass(self):
+        export = self.root / "synthetic-multiline.csv"
+        with export.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow((*COLUMNS, "extra"))
+            for row in ROWS:
+                writer.writerow((*row, 'Note, "quoted" 中文\r\nActual second line.'))
+        self.assertEqual(self.evaluate(export).diagnostics["extraction_test"]["outcome"], "pass")
 
     def test_missing_wrong_extra_duplicate_and_empty_exports_fail(self):
         wrong = list(ROWS)

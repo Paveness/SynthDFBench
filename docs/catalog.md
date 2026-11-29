@@ -15,8 +15,20 @@ additional installation is required.
 Replace the example experiment path with an existing experiment. Provide several
 experiment directories to index a larger study, including child directories
 from a [generated batch](batch.md). Results are read from
-`<results-root>/<experiment-ID>/`. Experiments without observations are retained
-with zero run records; failures/unscored results have SQL `NULL` metrics.
+`<results-root>/<experiment-ID>/`. If you specify `--results-root`, give the
+existing parent directory of the experiment results folders, such as
+`./results`. Common layout errors include passing the project folder when its
+results live in a nested `results` folder, passing the experiment inputs parent,
+and passing one experiment's results folder. Omitting the option
+uses `./results` and permits it to be absent. An existing empty results root or
+an experiment without observations produces zero run records. Failures and
+unscored results have SQL `NULL` metrics.
+
+The manifest and `catalog-summary` record the selected results root and list
+experiments whose results directories were absent when the snapshot was built.
+When that list is nonempty, `catalog-build` prints a warning on stderr and still
+writes the new catalog path to stdout. Older snapshots may omit this coverage
+information.
 
 The new snapshot directory contains `catalog.sqlite`, `manifest.json` and
 `checksums.sha256`. SQLite tables are `experiments`, `cases`, `runs` and `reports`.

@@ -99,7 +99,7 @@ class SQLiteExtractionGenerator(Generator):
 
 class SQLiteExtractionEvaluator(Evaluator):
     name = EVALUATOR
-    version = "1.0.0"
+    version = "1.0.1"
     options_model = EmptyOptions
 
     def evaluate(self, ctx, truth, results_path, options):
@@ -108,10 +108,10 @@ class SQLiteExtractionEvaluator(Evaluator):
             raise SynthDFBenchError("sqlite-extraction-csv requires the unchanged SQLITE-ACTIVE-ROWS-001 ground truth")
         rules = CSVAdapterOptions(match_fields=["record_id"], compare_fields=list(COLUMNS[1:]),
                                   null_values=[], duplicate_policy="count-fp")
-        result = GenericCSVEvaluator().evaluate(ctx, truth, results_path, rules)
+        result = GenericCSVEvaluator().evaluate(ctx, truth, results_path, rules, strict_quotes=True)
         m = result.metrics
         passed = m.true_positives == len(ROWS) and m.false_positives == 0 and m.false_negatives == 0
         diagnostics = dict(result.diagnostics)
         diagnostics["extraction_test"] = {**test_description(), "outcome": "pass" if passed else "fail"}
         return replace(result, diagnostics=diagnostics,
-            matching_policy=f"{TASK_ID}: all five declared columns; exact text/scalar values, no whitespace or timestamp normalization, empty text preserved, IDs including leading zeros significant, order ignored, duplicates counted as FP. " + result.matching_policy)
+            matching_policy=f"{TASK_ID}: strict CSV quoting; all five declared columns; exact text/scalar values, no whitespace or timestamp normalization, empty text preserved, IDs including leading zeros significant, order ignored, duplicates counted as FP. " + result.matching_policy)

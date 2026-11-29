@@ -1,27 +1,29 @@
-# SynthDFBench 0.1.0 installable package
+# SynthDFBench 0.1.0 release
 
-Use [synthdfbench-0.1.0-py3-none-any.whl](synthdfbench-0.1.0-py3-none-any.whl)
-with the matching digest in [SHA256SUMS](SHA256SUMS). Follow the
-[wheel installation instructions](../docs/user-manual.md#install-a-wheel-instead)
-to verify the file, install the dependencies and check SQLite capabilities.
-Keep the checkout for configuration examples, scripts and documentation.
+The [wheel](synthdfbench-0.1.0-py3-none-any.whl) is the Python package that
+installs the SynthDFBench command-line tool and local dashboard.
+[SHA256SUMS](SHA256SUMS) contains the fingerprint you can use to verify that
+your copy of the wheel matches the one in this folder.
 
-The Python application comes from source commit
-[`c939dac77380a0889e4ae2ff151df19adaf9bb47`](https://github.com/Paveness/SynthDFBench/commit/c939dac77380a0889e4ae2ff151df19adaf9bb47).
-The packaged dashboard includes the updated generator and corruption method labels
-and displays the selected generator's SQLite database and WAL outputs.
+## First installation
 
-To update an existing wheel installation of 0.1.0, verify the checksum and run
-`.\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps .\release\synthdfbench-0.1.0-py3-none-any.whl` from the checkout.
+Follow the Windows setup guide to create the project's Python environment,
+verify the wheel, install it, and check that SQLite is ready to run the
+experiments. [Windows setup guide](../README.md#install)
 
-Use Python 3.11 or newer. The documented Windows setup uses the capable CPython
-3.12.14 build; positive page overwrite and full WAL workflows require working
-DBSTAT and serialize/deserialize capabilities. Run `python -m synthdfbench doctor
---require-dbstat` after installation. The `analysis` extra installs Matplotlib
-for severity figures. Autopsy and The Sleuth Kit are separate external tools.
+## Updating an earlier 0.1.0 installation
 
-The dated Member 5 archive and its handover wheels remain frozen historical
-evidence with their original checksums. Use this folder's wheel/checksum pair
-for the application described by this checkout. After extracting that study,
-[verify its restored records](../docs/user-manual.md#restore-the-completed-study)
-using the current checkout's verifier and the extracted project root.
+The original 0.1.0 wheel was built from [commit `c939dac`](https://github.com/Paveness/SynthDFBench/commit/c939dac77380a0889e4ae2ff151df19adaf9bb47).
+The updated wheel has the same filename and version, so use its checksum to
+identify the build. Follow the [wheel verification steps](../docs/user-manual.md#install-a-wheel-instead)
+before reinstalling it.
+
+Close any running dashboard. From the project root, run these commands in
+PowerShell to replace the package in your existing `.venv` and check the installation.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps .\release\synthdfbench-0.1.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m synthdfbench doctor --require-dbstat
+```
+
+When the check reports `ready: true`, you can [open the dashboard](../docs/user-manual.md#check-the-environment-and-open-the-dashboard).

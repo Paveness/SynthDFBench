@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import stat
 from contextlib import closing
@@ -42,11 +43,63 @@ def _plain(path: Path) -> Path:
     return absolute.resolve()
 
 
+def _catalog_results_root(path: Path | None) -> Path:
+    root = _plain(Path("results") if path is None else path)
+    if not root.exists() and path is None:
+        return root
+    if not root.is_dir():
+        raise ValueError(f"catalog results root must be an existing directory: {root}")
+
+    return root
+
+
+def _check_results_layout(root: Path, experiment_ids: set[str], experiment_dirs: set[Path]) -> None:
+    if not root.is_dir():
+        return  # The omitted default may be absent.
+    error = f"catalog results root is at the wrong level: {root}"
+    expected = "expected <results-root>/<experiment-ID>/{runs,reports}"
+    folders = ("runs", "reports")
+    selected = [root / identifier for identifier in experiment_ids]
+    if any((path / folder).is_dir() for path in selected for folder in folders):
+        return
+
+    nested = root / "results"
+    if any((nested / identifier / folder).is_dir() for identifier in experiment_ids for folder in folders):
+        raise ValueError(f'{error}; use --results-root "{nested}". {expected}')
+
+    if any(path.is_dir() and not (path / "experiment.json").is_file() for path in selected):
+        return
+    if any(path.parent == root for path in experiment_dirs) or any(
+        (path / "experiment.json").is_file() for path in selected
+    ):
+        raise ValueError(f"{error}; choose the results parent directory instead of the experiment inputs. {expected}")
+
+    records = ("run.json", "report.json")
+    if root.name in folders and root.parent.name.startswith("EXP-"):
+        raise ValueError(f"{error}; {expected}")
+    misplaced_records = any((root / name).exists() for name in (*folders, *records))
+    for child in root.iterdir():
+        if child.name.startswith("EXP-") and child.is_dir():
+            return  # A shared results parent can contain other experiments.
+        if child.name.startswith(("RUN-", "REPORT-")) and any((child / name).is_file() for name in records):
+            misplaced_records = True
+    if root.name in experiment_ids or misplaced_records:
+        raise ValueError(f"{error}; {expected}")
+
+
 def _collect(experiment_dirs, results_root):
     data = {name: [] for name in TABLES}
+    missing_results: list[str] = []
+    data["source_coverage"] = {"results_root": str(results_root),
+                               "experiments_without_results_directory": missing_results}
     seen = set()
-    for root in sorted(_plain(path) for path in experiment_dirs):
-        experiment = validate_experiment(root)
+    experiments = [(root, validate_experiment(root))
+                   for root in sorted(_plain(path) for path in experiment_dirs)]
+    _check_results_layout(
+        results_root, {experiment.experiment_id for _, experiment in experiments},
+        {root for root, _ in experiments},
+    )
+    for root, experiment in experiments:
         identifier = experiment.experiment_id
         if identifier in seen:
             raise ValueError("duplicate experiment IDs would duplicate catalog records")
@@ -63,6 +116,11 @@ def _collect(experiment_dirs, results_root):
                 "role": entry.role, "severity": entry.severity, "directory": str(manifest_path.parent),
                 "sha256": entry.manifest_sha256, "document_json": _json(manifest.model_dump(mode="json"))})
         result = _plain(results_root / identifier)
+        if not result.is_dir():
+            if result.exists():
+                raise ValueError(f"catalog experiment results must be a directory: {result}")
+            missing_results.append(identifier)
+            continue
         runs = _plain(result / "runs")
         if runs.exists():
             if not runs.is_dir():
@@ -113,6 +171,7 @@ def _collect(experiment_dirs, results_root):
                     "selected_cases": len(saved.case_filter) if saved.case_filter is not None else len(saved.experiment.cases),
                     "directory": str(folder), "sha256": sha256(folder / "report.json"),
                     "document_json": _json(saved.model_dump(mode="json"))})
+    missing_results.sort()
     return data
 
 
@@ -146,16 +205,16 @@ def _create_database(path: Path, data: dict) -> None:
             raise SynthDFBenchError("derived catalog failed SQLite consistency checks")
 
 
-def build_catalog(experiment_dirs: list[Path], *, results_root: Path = Path("results"), output_dir: Path) -> Path:
+def build_catalog(experiment_dirs: list[Path], *, results_root: Path | None = None, output_dir: Path) -> Path:
     if not experiment_dirs:
         raise ValueError("provide at least one experiment directory")
     roots = [_plain(path) for path in experiment_dirs]
     if len(set(roots)) != len(roots):
         raise ValueError("experiment directories must be unique")
-    results_root, output_dir = _plain(results_root), _plain(output_dir)
-    data = _collect(roots, results_root)
+    source_results_root, output_dir = _catalog_results_root(results_root), _plain(output_dir)
+    data = _collect(roots, source_results_root)
     for item in data["experiments"]:
-        if output_dir.is_relative_to(Path(item["directory"])) or output_dir.is_relative_to(results_root / item["experiment_id"]):
+        if output_dir.is_relative_to(Path(item["directory"])) or output_dir.is_relative_to(source_results_root / item["experiment_id"]):
             raise ValueError("catalog output must be outside source experiments and their results")
     with staged_directory(output_dir.parent, output_dir.name, kind="catalog") as (staging, destination):
         database = staging / "catalog.sqlite"
@@ -164,11 +223,18 @@ def build_catalog(experiment_dirs: list[Path], *, results_root: Path = Path("res
         write_json(staging / "manifest.json", {"schema_version": "1.0", "created_at": datetime.now(timezone.utc).isoformat(),
             "counts": {name: len(data[name]) for name in TABLES}, "experiment_ids": sorted(item["experiment_id"] for item in data["experiments"]),
             "catalog_sha256": sha256(database), "source_metadata_sha256": fingerprint,
+            "source_coverage": data["source_coverage"],
             "scope": "Derived metadata snapshot of validated JSON records; original evidence, exports and scores remain authoritative. No tool is executed."})
-        if _collect(roots, results_root) != data:
+        if _collect(roots, _catalog_results_root(results_root)) != data:
             raise SynthDFBenchError("catalog sources changed before publication")
         (staging / "checksums.sha256").write_text("".join(
             f"{sha256(staging / name)}  {name}\n" for name in ("catalog.sqlite", "manifest.json")), encoding="utf-8")
+    missing = data["source_coverage"]["experiments_without_results_directory"]
+    if missing:
+        logging.getLogger(__name__).warning(
+            "Found no results directory under %s for %s. Their experiment and case metadata are included.",
+            source_results_root, ", ".join(missing),
+        )
     return destination
 
 
@@ -186,7 +252,7 @@ def _connect(catalog_dir: Path):
     if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID or db.execute("PRAGMA user_version").fetchone()[0] != 1:
         db.close()
         raise SynthDFBenchError("unsupported catalog schema")
-    return db
+    return db, manifest
 
 
 def list_catalog(catalog_dir: Path, *, table: str = "experiments", experiment_id: str | None = None) -> list[dict]:
@@ -194,7 +260,8 @@ def list_catalog(catalog_dir: Path, *, table: str = "experiments", experiment_id
         raise ValueError("choose experiments, cases, runs or reports")
     order = {"experiments": "experiment_id", "cases": "experiment_id,case_id",
              "runs": "experiment_id,run_id", "reports": "experiment_id,report_id"}[table]
-    with closing(_connect(catalog_dir)) as db:
+    database, _ = _connect(catalog_dir)
+    with closing(database) as db:
         columns = [row[1] for row in db.execute(f"PRAGMA table_info({table})") if row[1] != "document_json"]
         query = f"SELECT {','.join(columns)} FROM {table}"
         rows = db.execute(query + (" WHERE experiment_id=?" if experiment_id else "") + f" ORDER BY {order}",
@@ -203,10 +270,14 @@ def list_catalog(catalog_dir: Path, *, table: str = "experiments", experiment_id
 
 
 def summarize_catalog(catalog_dir: Path) -> dict:
-    with closing(_connect(catalog_dir)) as db:
+    database, manifest = _connect(catalog_dir)
+    with closing(database) as db:
         counts = {name: db.execute(f"SELECT count(*) FROM {name}").fetchone()[0] for name in TABLES}
         statuses = {row[0]: row[1] for row in db.execute("SELECT status,count(*) FROM runs GROUP BY status")}
         scored = db.execute("SELECT count(*) FROM runs WHERE f1 IS NOT NULL").fetchone()[0]
         corrected = db.execute("SELECT count(*) FROM runs WHERE correction_count>0").fetchone()[0]
-    return {"counts": counts, "run_statuses": statuses, "scored_runs": scored, "corrected_attempts": corrected,
-            "scope": "Validated source snapshot; rebuild into a new directory to reflect later records."}
+    summary = {"counts": counts, "run_statuses": statuses, "scored_runs": scored, "corrected_attempts": corrected,
+               "scope": "Validated source snapshot; rebuild into a new directory to reflect later records."}
+    if "source_coverage" in manifest:
+        summary["source_coverage"] = manifest["source_coverage"]
+    return summary

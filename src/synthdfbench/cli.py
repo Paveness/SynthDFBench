@@ -79,7 +79,7 @@ def parser() -> argparse.ArgumentParser:
     validate_batch_cmd.add_argument("batch_dir", type=Path)
     catalog = commands.add_parser("catalog-build", help="Build a new derived SQLite metadata snapshot from validated source records")
     catalog.add_argument("experiment_dirs", type=Path, nargs="+")
-    catalog.add_argument("--results-root", type=Path, default=Path("results"))
+    catalog.add_argument("--results-root", type=Path, help="Existing parent of the experiment results directories (default: ./results)")
     catalog.add_argument("--output-dir", type=Path, required=True, help="Fresh snapshot directory, outside source experiment/result folders")
     catalog_list = commands.add_parser("catalog-list", help="List metadata from a verified catalog snapshot as JSON")
     catalog_list.add_argument("catalog_dir", type=Path)

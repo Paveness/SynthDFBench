@@ -44,6 +44,15 @@ def open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+def _experiment_seed_text(experiment: dict) -> None:
+    config = experiment["baseline_config"]
+    config["seed"] = str(config["seed"])
+
+
+def _seed_list_text(data: dict) -> None:
+    data["seeds"] = [str(seed) for seed in data["seeds"]]
+
+
 class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -136,17 +145,34 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 value = self.server.reporting.latest(args.get("request_id", [None])[0])
             elif path.path == "/api/robustness-options":
                 value = self.server.robustness.options()
+                for experiment in value["experiments"]:
+                    if experiment["seed"] is not None:
+                        experiment["seed"] = str(experiment["seed"])
             elif path.path == "/api/robustness-reporting":
                 value = self.server.robustness.latest(args.get("request_id", [None])[0])
             elif path.path == "/api/robustness-reports":
                 value = self.server.robustness.list_reports()
+                for item in value["reports"]:
+                    if item["counts"] is not None:
+                        _seed_list_text(item["counts"])
             elif path.path == "/api/robustness-report":
                 value = self.server.robustness.read_report(args.get("report", [""])[0])
+                report = value["report"]
+                _seed_list_text(value["counts"])
+                _seed_list_text(report)
+                for source in report["sources"]:
+                    _experiment_seed_text(source["experiment"])
+                for summary in report["summaries"]:
+                    _seed_list_text(summary)
             elif path.path == "/api/experiment":
                 value = self.server.store.load(args.get("key", [""])[0])
+                _experiment_seed_text(value["experiment"])
+                if value["report"] is not None:
+                    _experiment_seed_text(value["report"]["experiment"])
             elif path.path == "/api/report":
                 value = self.server.store.read_saved_report(args.get("key", [""])[0],
                     args.get("report", [""])[0]).model_dump(mode="json")
+                _experiment_seed_text(value["experiment"])
             else:
                 self._send(404, {"error": "Unknown dashboard page."})
                 return

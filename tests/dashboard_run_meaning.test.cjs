@@ -15,7 +15,7 @@ const target = "RUN-DIFFERENCES";
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const workflowDialog = ["report", "robustness", "record", "extraction"].find(name => scenario === name + "-backdrop");
 const reportViewer = ["report", "robustness"].find(name => scenario === name + "-viewer");
-const exerciseWorkflows = Boolean(workflowDialog || reportViewer) || scenario === "extraction-background";
+const exerciseWorkflows = Boolean(workflowDialog || reportViewer) || ["extraction-background", "exact-seeds"].includes(scenario);
 const savedReport = {key: "REPORT-FIXTURE", report_id: "REPORT-FIXTURE", status: "current"};
 const savedCombined = {key: "ROBUSTNESS-FIXTURE", report_id: "ROBUSTNESS-FIXTURE", status: "current"};
 
@@ -123,7 +123,7 @@ function setup() {
   document.createTextNode = text => Object.assign(new Element("#text"), {textContent: text});
   document.querySelector = selector => selector === "dialog[open]" ?
     [...nodes.values()].find(node => node.tagName === "DIALOG" && node.open) : get("content").querySelector(selector);
-  const sandbox = {document, console, location: {hash: "", pathname: "/"}, history: {},
+  const sandbox = {document, Node: Element, console, location: {hash: "", pathname: "/"}, history: {},
     sessionStorage: {getItem: () => null}, crypto: {randomUUID},
     setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id), requestAnimationFrame: callback => setImmediate(callback),
@@ -154,13 +154,13 @@ function setup() {
             {case_id: variant, role: "corrupted", severity: .25, attempts: 1, scored: 1}],
         }),
         "/api/robustness-reporting": () => null,
-        "/api/robustness-options": () => ({
+        "/api/robustness-options": () => fixture.options ?? ({
           tools: [], output_directory: "scratch/robustness",
           experiments: [key, otherKey].map((id, index) => ({key: id, experiment_id: id,
             seed: index + 1, case_count: 2, attempts: 2, scored: 2, tools: []})),
         }),
-        "/api/robustness-reports": () => ({reports: reportViewer === "robustness" ? [savedCombined] : []}),
-        "/api/robustness-report": () => ({
+        "/api/robustness-reports": () => fixture.combined_list ?? ({reports: reportViewer === "robustness" ? [savedCombined] : []}),
+        "/api/robustness-report": () => fixture.combined ?? ({
           report: {...savedCombined, sources: [], summaries: [], interpretation: ["Synthetic saved results"]},
           counts: {experiments: 2, unique_cases: 2, recordings: 2, scored: 2, successful: 2,
             seeds: [1, 2], partial: 0, failed: 0, unscored: 0, missing: 0},
@@ -460,6 +460,32 @@ async function verifyWorkflowBackdrop(h, name) {
   assert.equal(h.calls.filter(call => call.body).length, 0, "Gestures do not submit a form");
 }
 
+async function verifyExactSeeds(h) {
+  assert.ok(caption(h.get("content"), "Seed " + fixture.selected_seed),
+    "Experiment seed must display as its exact decimal value");
+  await openWorkflow(h, "robustness");
+  const choices = h.get("robustness-experiments");
+  for (const input of choices.querySelectorAll("input")) {
+    input.checked = input.value.startsWith("EXP-LARGE-");
+    await input.fire("change");
+  }
+  for (const seed of fixture.ordered_seeds) {
+    assert.ok(choices.textContent.includes("Seed " + seed + " ·"),
+      "Report source options must display " + seed);
+  }
+  const seedSummary = "Seeds: " + fixture.ordered_seeds.join(", ") + ".";
+  assert.ok(h.get("robustness-preview").textContent.includes(seedSummary),
+    "Preview must distinguish adjacent large seeds and sort them numerically");
+  const action = caption(h.get("robustness-saved-reports"), "Read combined report");
+  assert.ok(action);
+  await action.fire("click");
+  const report = h.get("modal-body").textContent;
+  assert.ok(report.includes(seedSummary), "Saved overview must show each exact seed");
+  for (const seed of fixture.ordered_seeds) {
+    assert.ok(report.includes("seed " + seed + " ·"), "Saved source must display " + seed);
+  }
+}
+
 async function verifyReportViewerBackdrop(h, name) {
   const combined = name === "robustness";
   if (combined) await openWorkflow(h, name);
@@ -631,5 +657,6 @@ async function verifyHelpBackdrop(h) {
   else if (reportViewer) await verifyReportViewerBackdrop(h, reportViewer);
   else if (scenario === "extraction-background") await verifyExtractionInBackground(h);
   else if (scenario === "record-reopen") await verifyRecordingQuickReopen(h);
+  else if (scenario === "exact-seeds") await verifyExactSeeds(h);
   else throw new Error(`Unknown test scenario ${scenario}`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

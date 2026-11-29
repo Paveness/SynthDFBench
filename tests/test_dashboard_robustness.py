@@ -13,16 +13,20 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import test_dashboard as http_fixtures
+from synthdfbench.corrections import correct_run_attribution
 from synthdfbench.dashboard import DashboardServer
 from synthdfbench.dashboard_data import DashboardStore
 from synthdfbench.dashboard_robustness import RobustnessConflict, RobustnessJobs
 from synthdfbench.errors import SynthDFBenchError
 from synthdfbench.experiments import generate_experiment
 from synthdfbench.models import GroundTruth, PluginSelection, RunConfig
+from synthdfbench.reports import generate_experiment_report
 from synthdfbench.robustness import RobustnessReport, generate_robustness_report
 from synthdfbench.storage import read_model, sha256
 from synthdfbench.tool_run_models import RunObservation, ToolDetails
 from synthdfbench.tool_runs import record_tool_run
+from synthdfbench.validation import validate_case
+from test_dashboard_run_meaning import check_frontend
 
 
 def submission(**changes):
@@ -299,6 +303,65 @@ class RobustnessGuiTests(RobustnessFixture):
         self.assertEqual(self.jobs.list_reports()["reports"][0]["status"], "snapshot")
         self.assertEqual(self.hashes(saved), before)
 
+    def test_saved_report_tracks_correction_history_for_selected_recordings(self):
+        selected = self.record("ALPHA")
+        self.record("BETA")
+        excluded = self.record("ALPHA", tool=ToolDetails(
+            name="Another synthetic reader", version="1", settings={},
+        ))
+        selected_bytes = self.hashes(selected)
+        case = self.experiments["ALPHA"] / "cases/CASE-ALPHA-CONTROL"
+        manifest = validate_case(case)
+        proof = self.root / "synthetic-attribution.txt"
+        proof.write_text("Synthetic input attribution fixture.", encoding="utf-8")
+
+        def correct(run, kind, previous=None):
+            input_bundle = manifest.evidence if kind == "evidence" else manifest.mutated
+            return correct_run_attribution(
+                run, input_kind=kind, operator="Fixture operator",
+                reason="Synthetic attribution change", basis="Synthetic test observation only",
+                observed_input_sha256=sha256(case / input_bundle.primary),
+                supporting_files=[proof], same_attempt=True, previous_correction_id=previous,
+            )
+
+        def selected_row(data):
+            return next(
+                row for source in data["report"]["sources"] for row in source["rows"]
+                if row["run"] and row["run"]["run_id"] == selected.name
+            )
+
+        job, data = self.generate(report_id="REPORT-BEFORE", tool=self.tool.name)
+        saved = Path(job["directory"])
+        report_bytes = self.hashes(saved)
+        self.assertEqual(data["status"], "current")
+        self.assertEqual(selected_row(data)["run"]["input_kind"], "artifact")
+
+        correct(excluded, "evidence")
+        self.assertEqual(self.jobs.read_report(job["report_id"])["status"], "current")
+
+        first = correct(selected, "evidence")
+        stale = self.jobs.read_report(job["report_id"])
+        self.assertEqual(stale["status"], "snapshot")
+        self.assertEqual(selected_row(stale)["run"]["input_kind"], "artifact")
+        self.assertEqual(self.jobs.list_reports()["reports"][0]["status"], "snapshot")
+        evidence_job, updated = self.generate(report_id="REPORT-EVIDENCE", tool=self.tool.name)
+        self.assertEqual(updated["status"], "current")
+        self.assertEqual(selected_row(updated)["run"]["input_kind"], "evidence")
+        self.assertEqual(len(selected_row(updated)["attribution_corrections"]), 1)
+
+        # Returning to the original input still leaves a different history.
+        second = correct(selected, "artifact", previous=first.name)
+        self.assertEqual(self.jobs.read_report(job["report_id"])["status"], "snapshot")
+        self.assertEqual(self.jobs.read_report(evidence_job["report_id"])["status"], "snapshot")
+        _, final = self.generate(report_id="REPORT-RESTORED", tool=self.tool.name)
+        self.assertEqual(final["status"], "current")
+        row = selected_row(final)
+        self.assertEqual(row["run"]["input_kind"], "artifact")
+        self.assertEqual([item["correction"]["correction_id"] for item in row["attribution_corrections"]],
+                         [first.name, second.name])
+        self.assertEqual(self.hashes(selected), selected_bytes)
+        self.assertEqual(self.hashes(saved), report_bytes)
+
     def test_unavailable_live_sources_leave_a_valid_readable_snapshot(self):
         self.record("ALPHA")
         self.record("BETA")
@@ -457,6 +520,50 @@ class RobustnessHttpTests(RobustnessFixture):
             opener.assert_called_once_with(self.results / "robustness/reports")
             self.assertEqual(self.request("/api/open-robustness-folder", method="POST", headers=headers,
                                           body=json.dumps({"path": str(self.root)}))[0], 400)
+
+    def test_large_seeds_survive_dashboard_json_and_rendering(self):
+        seeds = {"LARGE-A": 2**53 + 1, "LARGE-B": 2**63 - 1, "LARGE-C": 2**53, "LARGE-D": 9}
+        for name, seed in seeds.items():
+            self.make_experiment(name, seed)
+            self.record(name)
+            manifest = json.loads((self.experiments[name] / "experiment.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["baseline_config"]["seed"], seed)
+
+        key = "EXP-LARGE-A"
+        saved_single = generate_experiment_report(
+            self.experiments["LARGE-A"], runs_dir=self.runs("LARGE-A"),
+            output_dir=self.results / key / "reports", report_id="REPORT-SEED-SINGLE",
+        )
+        job, _ = self.generate(report_id="REPORT-EXACT-SEEDS", experiment_keys=[f"EXP-{name}" for name in seeds])
+        saved_combined = json.loads((Path(job["directory"]) / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved_combined["seeds"], sorted(seeds.values()))
+        headers = {"X-Dashboard-Token": self.server.token}
+
+        def api(path):
+            status, _, body = self.request(path, headers=headers)
+            self.assertEqual(status, 200, body)
+            return json.loads(body)
+
+        catalog = api("/api/experiments")
+        catalog["experiments"] = [item for item in catalog["experiments"] if item["key"] == key]
+        view = api(f"/api/experiment?key={key}")
+        options = api("/api/robustness-options")
+        combined_list = api("/api/robustness-reports")
+        combined = api("/api/robustness-report?report=REPORT-EXACT-SEEDS")
+        experiment_report = api(f"/api/report?key={key}&report={saved_single.name}")
+        ordered = [str(seed) for seed in sorted(seeds.values())]
+
+        check_frontend("exact-seeds", {
+            "catalog": catalog, "view": view, "options": options, "combined": combined,
+            "combined_list": combined_list, "ordered_seeds": ordered, "selected_seed": str(seeds["LARGE-A"]),
+        })
+
+        self.assertEqual(experiment_report["experiment"]["baseline_config"]["seed"], str(seeds["LARGE-A"]))
+        self.assertEqual(view["report"]["experiment"]["baseline_config"]["seed"], str(seeds["LARGE-A"]))
+        self.assertEqual(combined["counts"]["seeds"], ordered)
+        self.assertEqual(combined["report"]["seeds"], ordered)
+        self.assertEqual(combined_list["reports"][0]["counts"]["seeds"], ordered)
+        self.assertTrue(all(row["seeds"] == ordered for row in combined["report"]["summaries"]))
 
     def test_new_routes_keep_session_origin_shape_and_size_protections(self):
         headers = {"X-Dashboard-Token": self.server.token, "Content-Type": "application/json"}

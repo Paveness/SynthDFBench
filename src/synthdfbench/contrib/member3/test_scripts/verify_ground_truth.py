@@ -4,6 +4,7 @@ Usage:
     python verify_ground_truth.py <db_path> <ground_truth.json> [--show N] [--json report.json]
 """
 import argparse, json, sqlite3, sys
+from pathlib import Path
 from synthdfbench.contrib.member3.generators.sqlite.profiles.browser_history import from_chrome_time
 
 FIELDS = ["url", "title", "visit_count", "timestamp", "visit_ids"]
@@ -13,7 +14,7 @@ def read_db(db_path):
     """Return ({id: record}, notes). Never raises on a damaged DB; reports what it could read."""
     notes, urls, visits = [], {}, {}
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
         try:
             res = conn.execute("PRAGMA integrity_check").fetchall()
             if res != [("ok",)]:

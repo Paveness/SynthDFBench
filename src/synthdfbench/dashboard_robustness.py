@@ -17,7 +17,7 @@ from .dashboard_creation import validation_message
 from .dashboard_data import DashboardStore, child_directory
 from .errors import SynthDFBenchError
 from .models import Contract, relative_path
-from .report_models import ReportID
+from .report_models import ExperimentReport, ReportID
 from .reports import collect_experiment_report
 from .robustness import RobustnessReport, generate_robustness_report
 from .storage import read_model, safe_file, sha256
@@ -66,6 +66,15 @@ def report_counts(report: RobustnessReport) -> dict:
         "unscored": sum(row.status in {"success", "partial"} and row.evaluation is None
                         for row in recorded),
         "missing": sum(row.status == "not_recorded" for row in rows),
+    }
+
+
+def _recording_fingerprints(report: ExperimentReport) -> dict:
+    """Include the ordered chain that determines each attempt's effective input."""
+    return {
+        row.run.run_id: (row.run_sha256, tuple(item.sha256 for item in row.attribution_corrections))
+        for row in report.rows
+        if row.run is not None
     }
 
 
@@ -209,9 +218,8 @@ class RobustnessJobs:
             for saved in report.sources:
                 # Resolve identities in this configured workspace, never paths from JSON.
                 _, _, current = self._source(saved.experiment.experiment_id, tool=report.tool_filter)
-                old_runs = {row.run.run_id: row.run_sha256 for row in saved.rows if row.run}
-                new_runs = {row.run.run_id: row.run_sha256 for row in current.rows if row.run}
-                if saved.experiment_sha256 != current.experiment_sha256 or old_runs != new_runs:
+                if (saved.experiment_sha256 != current.experiment_sha256
+                        or _recording_fingerprints(saved) != _recording_fingerprints(current)):
                     return "snapshot", "Saved snapshot; selected inputs or recordings have changed. Generate a new report to include them."
         except (OSError, ValueError, SynthDFBenchError) as error:
             return "snapshot", f"Saved snapshot; current sources could not be verified: {error}"

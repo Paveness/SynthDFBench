@@ -18,10 +18,10 @@ class GenericCSVEvaluator(Evaluator):
 
     def evaluate(
         self, ctx: PluginContext, truth: GroundTruth, results_path: Path,
-        options: CSVAdapterOptions,
+        options: CSVAdapterOptions, *, strict_quotes: bool = False,
     ) -> EvaluationResult:
         required, compare = task_fields(truth, options)
-        table = read_csv(results_path, required, options, aliases=self.aliases)
+        table = read_csv(results_path, required, options, aliases=self.aliases, strict_quotes=strict_quotes)
         metrics, diagnostics = score_table(truth, table, options, required, compare)
         diagnostics["adapter"] = {"name": self.name, "version": self.version}
         diagnostics["format_scope"] = (

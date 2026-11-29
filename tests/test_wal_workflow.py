@@ -254,16 +254,40 @@ class WalWorkflowTests(unittest.TestCase):
             )
         self.assertFalse((output / "CASE-WAL-ROUNDED-ZERO").exists())
 
-    def test_generator_rejects_uri_reserved_output_path_without_publishing_case(self):
-        from synthdfbench.config import Settings
-        from synthdfbench.pipeline import generate_case
-        output = self.root / "bad#sqlite-uri-path"
-        with self.assertRaisesRegex(SynthDFBenchError, "cannot contain #"):
-            generate_case(
-                Settings(output_dir=output, run=wal_run()),
-                case_id="CASE-WAL-RESERVED-PATH", registry=self.registry,
-            )
-        self.assertFalse((output / "CASE-WAL-RESERVED-PATH").exists())
+    def test_cli_generates_and_validates_wal_under_uri_sensitive_paths(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        before = set(self.root.iterdir())
+        special = self.root / "uri #%25 paths"
+        special.mkdir()
+        scratch = special / "scratch"
+        scratch.mkdir()
+        output = special / "output"
+        env = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
+        for name in ("sqlite-wal", "chrome-wal"):
+            with self.subTest(config=name):
+                experiment_id = f"EXP-{name.upper()}"
+                result = subprocess.run(
+                    [sys.executable, "-m", "synthdfbench", "experiment",
+                     "--config", str(examples / f"{name}.toml"), "--output-dir", str(output),
+                     "--experiment-id", experiment_id, "--severities", "0.5"],
+                    cwd=special, env=env, capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                experiment = output / experiment_id
+                self.assertEqual(Path(result.stdout.strip()), experiment)
+                validation = subprocess.run(
+                    [sys.executable, "-m", "synthdfbench", "validate-experiment", str(experiment)],
+                    cwd=special, env=env, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(validation.returncode, 0, validation.stderr)
+                manifest = validate_experiment(experiment)
+                self.assertEqual(len(manifest.cases), 2)
+                for item in manifest.cases:
+                    case = experiment / item.case_path
+                    self.assertTrue(any(path.endswith("-wal") for path in validate_case(case).clean.files))
+                self.assertEqual(list(scratch.iterdir()), [])
+                self.assertEqual(set(special.iterdir()), {scratch, output})
+                self.assertEqual(set(self.root.iterdir()), before | {special})
 
     def test_rehashed_wrong_expectation_task_ledger_count_case_or_digest_is_rejected(self):
         tamperers = (

@@ -177,7 +177,9 @@
     {
       "archive_entry": "synthdfbench/test_scripts/verify_ground_truth.py",
       "imported_relative_path": "test_scripts/verify_ground_truth.py",
-      "imported_sha256": "b5e314952f3afe55a0b69ec13db38f8e47c6f109755644f5e606f9dd3e374963",
+      "imported_sha256": "c3e25d7a6a820aca6ebb6e8401571c4605184c1d881c618753c2fc35075ef1b9",
+      "prior_imported_sha256": "b5e314952f3afe55a0b69ec13db38f8e47c6f109755644f5e606f9dd3e374963",
+      "local_transformation": "Build the read-only SQLite URI with Path.resolve().as_uri() to encode reserved path characters. CRLF and the missing final newline are preserved.",
       "source_sha256": "10d8231ada6fc54da1b1ec062239ab24b630b8fb89e102dd2fad0c7630025b61",
       "source_size": 4395
     },
