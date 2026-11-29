@@ -87,6 +87,31 @@ enableBackdropDismissal($("modal"));
 const date = (value) => value ? new Date(value).toLocaleString() : "Not recorded";
 const score = (value) => value === null || value === undefined ? "—" : Number(value).toFixed(2);
 const readable = (value) => String(value).replaceAll("_", " ");
+const sqliteOutput = "Generates a SQLite database.";
+const walOutput = "Generates a SQLite database and a companion write-ahead log (WAL) file.";
+const artifactGenerators = new Map([
+  ["sqlite-android-sms", {label: "Android SMS messages", output: sqliteOutput}],
+  ["sqlite-chrome-downloads", {label: "Chrome download history", output: sqliteOutput}],
+  ["sqlite-chrome-history", {label: "Chrome browsing history", output: sqliteOutput}],
+  ["sqlite-chrome-visits", {label: "Chrome individual visits", output: sqliteOutput}],
+  ["sqlite-chrome-wal", {label: "Chrome URL database + WAL", output: walOutput}],
+  ["sqlite-chrome-wal-damage", {label: "WAL damage fixtures", output: walOutput}],
+  ["sqlite-demo", {label: "Synthetic SQLite visits", output: sqliteOutput}],
+  ["sqlite-extraction-fixture", {label: "SQLite extraction fixture", output: sqliteOutput}]
+]);
+const artifactGeneratorLabel = (name) => artifactGenerators.get(name)?.label ?? name.replace(/^member3-/, "");
+const corruptionMethodLabels = new Map([
+  ["member3-database-truncation", "Database truncation"],
+  ["member3-partial-page-overwrite", "Partial page overwrite"],
+  ["member3-wal-partial-frame", "Cut the final WAL frame short"],
+  ["member3-wal-payload-overwrite", "Overwrite WAL page data"],
+  ["member3-wal-tail-truncation", "WAL transaction truncation"],
+  ["sqlite-demo-title-bitflip", "Readable title bitflips"],
+  ["sqlite-tail-truncate", "SQLite tail truncation"],
+  ["sqlite-wal-tail-truncate", "Remove latest WAL transactions"],
+  ["noop", "No corruption"]
+]);
+const corruptionMethodLabel = (name) => corruptionMethodLabels.get(name) ?? name.replace(/^member3-/, "");
 const badge = (text, kind = "") => el("span", `badge ${kind}`, text);
 async function api(path, body) {
   const response = await fetch(path, {method: body ? "POST" : "GET", cache: "no-store", headers: {
@@ -195,7 +220,7 @@ function renderExperiment() {
   const root = el("div");
   const info = add(el("div"), el("span", "eyebrow", "SAVED EXPERIMENT"), el("h2", "", experiment.experiment_id));
   const tags = el("div", "tags"), config = experiment.baseline_config;
-  for (const value of [`Seed ${config.seed}`, config.generator.name, config.mutator.name]) tags.append(el("span", "tag", value));
+  for (const value of [`Seed ${config.seed}`, artifactGeneratorLabel(config.generator.name), corruptionMethodLabel(config.mutator.name)]) tags.append(el("span", "tag", value));
   info.append(tags);
   root.append(add(el("section", "heading"), info, button("Open experiment folder", () => folder("experiment"))));
   const workflow = el("div", "workflow");

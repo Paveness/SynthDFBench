@@ -6,7 +6,7 @@ standard **.venv** for both. For the registered database/WAL generator,
 complete-transaction truncation and `sqlite-wal-urls-csv` evaluator, follow the
 [WAL walkthrough](sqlite-wal.md).
 For all three WAL damage operators, both checksum policies and mixed fixtures,
-choose **Member 3 WAL mutation fixtures** (`sqlite-chrome-wal-damage`) and follow
+choose **WAL damage fixtures** (`sqlite-chrome-wal-damage`) and follow
 the [Member 3 WAL guide](wal-integration.md). That audit keeps the original full
 truth; the existing scored WAL exercise uses its declared retained-prefix target.
 
@@ -41,9 +41,9 @@ change the generator and corruption method to these values:
 | Experiment type | Control + corrupted variants | Create a matching baseline and damaged variant |
 | Experiment ID | EXP-M3-GUI-TRUNCATE-001 | Keep this study separate from earlier studies |
 | Seed | 12345 | Reproduce the same starting data within the supported runtime |
-| Artifact generator | sqlite-chrome-history | Generate Chrome-style urls and visits tables |
+| Artifact generator | Chrome browsing history | Generate Chrome-style urls and visits tables |
 | Number of records | 100 | Generate 100 original URL records |
-| Corruption method | member3-database-truncation | Remove complete physical tail pages |
+| Corruption method | Database truncation | Remove complete physical tail pages |
 | Evidence package builder | ZIP bundle | Keep this exercise focused on database mutation |
 | Severities | 0.1 | Remove a fraction of eligible pages, rounded down |
 
@@ -152,7 +152,7 @@ Create a second experiment with the same common fields and these changes:
 | Field | Value |
 |---|---|
 | Experiment ID | EXP-M3-GUI-OVERWRITE-001 |
-| Corruption method | member3-partial-page-overwrite |
+| Corruption method | Partial page overwrite |
 | Severities | 0.25 |
 
 Again confirm two cases, generate, verify, test CONTROL first, then M001, record

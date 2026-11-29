@@ -142,7 +142,7 @@ $walResults = Join-Path $env:LOCALAPPDATA 'SynthDFBench\member3-damage-results'
   --experiments-dir $walRoot --results-dir $walResults
 ```
 
-Choose **Create experiment**, then **Member 3 WAL mutation fixtures**, 200 initial URL
+Choose **Create experiment**, then **WAL damage fixtures**, 200 initial URL
 rows, 20 transactions, mixed workload, two updates per transaction, one of the
 three WAL methods, ZIP bundle and severities `0.1, 0.25, 0.5, 1`.
 The case inspector and recording form list **both** artifact paths. Copy the

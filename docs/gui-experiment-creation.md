@@ -63,7 +63,7 @@ have a JSON options box and their schema available in the form. Registering a pl
 does not establish compatibility with every other plugin; the existing runner and
 plugin checks still decide whether the selected recipe is valid.
 
-For **Member 3 WAL mutation fixtures**, choose a matching `member3-wal-*` method and keep
+For **WAL damage fixtures**, choose **WAL transaction truncation**, **Cut the final WAL frame short** or **Overwrite WAL page data** and keep
 the database and `-wal` file together. Both appear in the case inspector and run
 recording form. The [WAL guide](wal-integration.md) provides a complete recipe,
 severity definitions, checksum choices and non-synced Windows output setup.

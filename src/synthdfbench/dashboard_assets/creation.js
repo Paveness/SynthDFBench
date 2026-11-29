@@ -16,19 +16,22 @@
     $("seed-help").textContent = extraction() ? "This fixture always contains the same 12 declared rows. Its seed is recorded but does not change the data." : "Keeps the starting data reproducible. Every case uses this seed. Change it to generate a different starting dataset.";
   }
   const kinds = {generator: "Artifact generator", mutator: "Corruption method", image_builder: "Evidence package builder"};
-  const labels = {"sqlite-demo": "Synthetic SQLite visits", "sqlite-chrome-downloads": "Chrome download history", "sqlite-android-sms": "Android SMS messages (mmssms.db)", "sqlite-chrome-visits": "Chrome individual visits", "sqlite-chrome-wal": "Chrome URL database + WAL", "sqlite-wal-tail-truncate": "Remove latest WAL transactions", "sqlite-demo-title-bitflip": "Readable title bitflips", "sqlite-tail-truncate": "SQLite tail truncation", "zip-bundle": "ZIP bundle",
-    "sqlite-chrome-wal-damage": "Member 3 WAL mutation fixtures",
-    "member3-wal-tail-truncation": "Member 3 WAL transaction truncation",
-    "member3-wal-partial-frame": "Cut the final WAL frame short",
-    "member3-wal-payload-overwrite": "Overwrite WAL page data"};
+  const builderLabels = new Map([["zip-bundle", "ZIP bundle"]]);
+  const recipeLabels = {
+    generator: artifactGeneratorLabel,
+    mutator: corruptionMethodLabel,
+    image_builder: name => `${builderLabels.get(name) ?? name} (${name})`
+  };
   const help = {
     "sqlite-demo": "Creates a demo visits table and its ground truth. This is a synthetic schema, not a real Chrome History profile.",
     "sqlite-chrome-wal": "Creates a Chrome-style database and adjacent WAL with distinct committed title updates. Default: 20 URL rows and 10 transactions; transactions cannot exceed records.",
     "sqlite-wal-tail-truncate": "Use with Chrome URL database + WAL. Removes the requested fraction of complete latest WAL transactions, rounded down. Try 0.5 with 10 transactions; values too small to remove one are rejected.",
-    "sqlite-chrome-wal-damage": "Creates a preserved database/WAL pair for Member 3 mutation checks, with title updates or mixed transactions. Truth stays at the original fully committed state. Choose a Member 3 WAL method; this is separate from the committed-prefix extraction task.",
-    "member3-wal-tail-truncation": "Use with Member 3 WAL mutation fixtures. Removes a fraction of latest complete transactions, rounded down. The main database stays unchanged; severity is not a record-loss percentage.",
-    "member3-wal-partial-frame": "Use with Member 3 WAL mutation fixtures. Removes a fraction of removable bytes in the final frame, rounded down, leaving at least one byte. Earlier committed transactions can remain readable.",
-    "member3-wal-payload-overwrite": "Use with Member 3 WAL mutation fixtures. Writes 64 zero bytes in a fraction of eligible historical frames, rounded down. Preserve leaves checksums unchanged; recompute makes controlled checksum-valid corruption. Severity does not predict lost records.",
+    "sqlite-chrome-wal-damage": "Creates a database and WAL pair with title updates or mixed transactions. Use this fixture for WAL transaction truncation, a partial final frame or overwritten page data. Ground truth records the original fully committed state.",
+    "member3-database-truncation": "Removes whole pages from the end of the database. Severity selects a fraction of the pages after the first, rounded down.",
+    "member3-partial-page-overwrite": "Overwrites 64 bytes on each selected Chrome history table page. Severity selects a fraction of eligible pages, rounded down.",
+    "member3-wal-tail-truncation": "Use with WAL damage fixtures. Removes a fraction of latest complete transactions, rounded down. The main database stays unchanged; severity is not a record-loss percentage.",
+    "member3-wal-partial-frame": "Use with WAL damage fixtures. Removes a fraction of removable bytes in the final frame, rounded down, leaving at least one byte. Earlier committed transactions can remain readable.",
+    "member3-wal-payload-overwrite": "Use with WAL damage fixtures. Writes 64 zero bytes in a fraction of eligible historical frames, rounded down. Preserve leaves checksums unchanged; recompute makes controlled checksum-valid corruption. Severity does not predict lost records.",
     "sqlite-chrome-downloads": "Creates a Chrome-style History file with downloads and redirect URL chains: completed, cancelled and interrupted downloads with Windows target paths. The records option counts downloads.",
     "sqlite-android-sms": "Creates an Android mmssms.db with sms, threads and canonical_addresses tables. Inbox and sent messages, service senders and text with commas, quotes and emoji. The records option counts messages; contacts sets the number of conversation partners.",
     "sqlite-chrome-visits": "Creates Chrome-style URL rows and individual visits, with separate pre-mutation visit ground truth. The records option counts URLs; each URL has a variable number of visits.",
@@ -106,15 +109,31 @@
     Object.entries(kinds).forEach(([kind, title]) => {
       const card = el("div", "recipe-card form-field"), select = el("select"); select.id = `new-${kind}`;
       const label = el("label", "", title); label.htmlFor = select.id;
-      catalog.plugins[kind].forEach(plugin => { const option = el("option", "", `${labels[plugin.name] || plugin.name} (${plugin.name})`); option.value = plugin.name; select.append(option); });
+      catalog.plugins[kind].forEach(plugin => {
+        const option = el("option", "", recipeLabels[kind](plugin.name));
+        option.value = plugin.name;
+        select.append(option);
+      });
       const preferred = catalog.defaults[kind];
       select.value = catalog.plugins[kind].some(p => p.name === preferred.name) ? preferred.name : catalog.plugins[kind][0]?.name || "";
       const description = el("small"), options = el("div", "plugin-options");
-      selectors[kind] = select; card.append(label, select, description, options); $("recipe-fields").append(card);
+      const output = kind === "generator" ? el("small") : null;
+      card.append(label);
+      if (output) {
+        output.id = "generator-output";
+        output.setAttribute("aria-live", "polite");
+        select.setAttribute("aria-describedby", output.id);
+        card.append(output);
+      }
+      selectors[kind] = select; card.append(select, description, options); $("recipe-fields").append(card);
       function update(initial = {}) {
         const plugin = catalog.plugins[kind].find(p => p.name === select.value);
         if (!plugin) { error(`No ${title.toLowerCase()} is registered.`); return; }
-        description.textContent = help[plugin.name] || `Registered plugin ${plugin.name}, version ${plugin.version}.`;
+        if (output) {
+          output.textContent = artifactGenerators.get(plugin.name)?.output ?? "";
+          output.hidden = !output.textContent;
+        }
+        description.textContent = help[plugin.name] || `Plugin version ${plugin.version}.`;
         schemaInputs(kind, plugin, options, initial);
       }
       update(select.value === preferred.name ? preferred.options : {});
